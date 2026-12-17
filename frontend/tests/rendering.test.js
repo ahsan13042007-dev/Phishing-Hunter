@@ -184,7 +184,7 @@ test("renderScanResult shows domain intelligence details for a look-alike findin
   assert.match(text, /Similarity 83%/);
   assert.match(text, /Detection category typosquatting/);
   assert.match(text, /Detection method number substitution/);
-  assert.match(text, /Risk severity high/);
+  assert.match(text, /Indicator severity high/);
   assert.match(text, /observed label paypa1/);
   assert.match(text, /PaYPa1\.com/);
   assert.match(html, /class="domain-card"/);
@@ -192,6 +192,44 @@ test("renderScanResult shows domain intelligence details for a look-alike findin
   assert.equal((html.match(/class="domain-card"/g) || []).length, 1);
   // Domain cards never turn URLs or domains into clickable links.
   assert.doesNotMatch(html, /<a\s/);
+});
+
+test("renderScanResult distinguishes critical indicator severity from a High overall risk band", () => {
+  const html = renderScanResult(sampleResult({
+    scan_id: 10,
+    submitted_url: "https://раураl.com/",
+    normalized_url: "https://xn--l-7sba6dbr.com/",
+    hostname: "xn--l-7sba6dbr.com",
+    submitted_hostname: "раураl.com",
+    unicode_hostname: "раураl.com",
+    registered_domain: "xn--l-7sba6dbr.com",
+    risk_score: 60,
+    risk_level: "high",
+    risk_label: "High Risk",
+    findings: [
+      {
+        code: "homograph_brand_impersonation",
+        name: "Unicode homograph brand impersonation",
+        description: "The Unicode label matches a protected brand.",
+        severity: "critical",
+        contribution: 60,
+        category: "homograph",
+        detection_method: "unicode_confusable_brand",
+        matched_brand: "paypal",
+        matched_brand_name: "PayPal",
+        expected_domain: "paypal.com",
+        observed_domain: "xn--l-7sba6dbr.com",
+        similarity: 1,
+        confidence: "high",
+      },
+    ],
+  }));
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  assert.match(text, /60 \/100/);
+  assert.match(text, /High Risk/);
+  assert.match(text, /Indicator severity critical/);
+  assert.match(text, /Indicator severity describes one finding\. The overall risk band describes the summed scan score\./);
 });
 
 test("renderScanResult shows an honest empty state when no domain finding exists", () => {
@@ -235,7 +273,7 @@ test("renderScanResult shows informational IDN and official-brand cards safely",
   assert.match(text, /Observed domain xn--bcher-kva\.example/);
   assert.match(text, /Similarity —/);
   assert.match(text, /Detection category idn/);
-  assert.match(text, /Risk severity info/);
+  assert.match(text, /Indicator severity info/);
   assert.match(text, /bücher\.example/);
   assert.match(text, /\+0 pts/);
 });

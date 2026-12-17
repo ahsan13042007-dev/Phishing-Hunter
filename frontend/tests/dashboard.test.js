@@ -444,7 +444,7 @@ test("a scan with a domain finding renders the domain-intelligence card in the s
   assert.match(text, /typosquatting/);
   assert.match(text, /Detection method/);
   assert.match(text, /number substitution/);
-  assert.match(text, /Risk severity/);
+  assert.match(text, /Indicator severity/);
   assert.match(text, /high/);
   assert.equal(result.querySelectorAll(".domain-card").length, 1);
   assert.ok(result.querySelectorAll(".evidence-list dt").length >= 2);

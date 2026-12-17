@@ -39,6 +39,13 @@ def test_official_brand_domain_is_informational_and_never_impersonation():
     assert finding.evidence
     assert finding.evidence["allowed_subdomain"] is True
     assert finding.evidence["catalog_version"] == load_catalog().version
+    paypal = load_catalog().get_brand("paypal")
+    assert paypal is not None
+    provenance = paypal.provenance_for("paypal.com")
+    assert provenance is not None
+    assert finding.evidence["source_url"] == provenance.source_url
+    assert finding.evidence["source_reference"] == provenance.source_reference
+    assert finding.evidence["provenance_verified_on"] == provenance.verified_on
 
 
 def test_brand_in_subdomain_of_official_domain_is_not_impersonation():
@@ -95,6 +102,19 @@ def test_domain_findings_integrate_with_existing_risk_bands(
     assert result.risk_level == expected_level
     assert 0 <= result.risk_score <= 100
     assert result.risk_score == min(100, sum(f.contribution for f in result.findings))
+
+
+def test_critical_indicator_can_produce_a_high_overall_risk_band():
+    result = analyze_url("https://раураl.com/")
+
+    homograph = next(
+        f for f in result.findings if f.code == "homograph_brand_impersonation"
+    )
+    assert homograph.severity == "critical"
+    assert homograph.contribution == 60
+    assert result.risk_score == 60
+    assert result.risk_level == "high"
+    assert result.risk_label == "High Risk"
 
 
 def test_homograph_with_combosquatting_keeps_only_the_primary_finding():

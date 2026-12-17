@@ -42,7 +42,8 @@ and deceptive subdomains.
   treated as domain impersonation.
 - **Curated brand catalog** (`backend/app/detectors/data/brand_catalog.json`)
   with brand ids, display names, official registered domains, aliases, optional
-  allowed subdomains, source references, source URLs, and a catalog version.
+  allowed subdomains, per-domain first-party provenance, source references,
+  source URLs, and a catalog version.
 - **Explainable risk score 0–100** with four bands: Low (0–29), Medium (30–59),
   High (60–79), Critical (80–100). Each finding carries a stable code, name,
   description, severity, contribution, and, where applicable, category,
@@ -563,17 +564,22 @@ Dropbox, LinkedIn, Discord, Spotify, Telegram, and DHL.
 Each entry contains:
 
 - `id` and `display_name`;
-- `official_domains` — registered domains owned by the brand;
+- `official_domains` — one provenance object per official registered domain,
+  with `domain`, `source_url`, `source_reference`, and `verified_on`;
 - `aliases` — recognized brand tokens used for matching;
 - `allowed_subdomains` — optional known official subdomains;
-- `source_reference` and `source_url` — provenance;
+- brand-level `source_reference` and `source_url` — brand identity only;
 - `catalog_version` — matching the top-level catalog version.
 
 The loader validates entries at startup. Official domains must be registrable
 domains according to the bundled PSL (not subdomains, public suffixes, or
-wildcards). Allowed subdomains must sit below an official domain. Duplicate ids,
+wildcards). Every domain needs its own first-party provenance. Provenance URLs
+must be absolute HTTPS URLs, hosted on one of the brand's official domains, not
+reused for another domain, and supplied with a reference and a `verified_on`
+date. Allowed subdomains must sit below an official domain. Duplicate ids,
 domains, and aliases are rejected. Invalid catalog data raises a clear
-`BrandCatalogError`.
+`BrandCatalogError`. The official-brand finding includes the matching domain's
+provenance in its evidence.
 
 If the PSL registered domain is in a brand's `official_domains`, the scan gets
 the informational `protected_brand_domain` finding with **0 points** and the
@@ -715,6 +721,11 @@ Interpretation notes:
   is close to a brand alias; it says nothing about the chance that the site is
   phishing.
 - **A suspicious domain is not confirmed phishing.** Scores are triage signals.
+- **Indicator severity is not the overall risk band.** Finding severity describes
+  one indicator. The risk band describes the summed scan score. For example,
+  the homograph finding for `раураl.com` is `critical` and adds 60 points; the
+  score of 60 is in the High risk band (60–79). The dashboard calls the
+  per-finding label **Indicator severity**.
 - **Stored scores stay stable.** Historical scans keep their stored findings and
   score even after new detectors are added.
 
@@ -724,21 +735,29 @@ File: `backend/app/detectors/data/brand_catalog.json`
 
 To add or change a brand:
 
-1. Confirm the brand owns each domain through its official public website and a
-   registrar/RDAP ownership check. Do not guess or invent official domains.
-2. Add or edit an entry with `id`, `display_name`, `official_domains` (registered
-   domains only, ASCII/Punycode), `aliases` (lowercase, 3–63 characters, `a-z`,
-   `0-9`, `-`), optional `allowed_subdomains` (full hostnames below an official
-   domain), `source_reference`, `source_url` (HTTPS), and `catalog_version`.
-3. Increment `catalog_version` (for example `2026.12.2`) and update `updated`.
+1. Confirm the brand owns each domain through a first-party page hosted on that
+   domain, or another specific first-party page, and a registrar/RDAP ownership
+   check when needed. Do not guess or invent official domains, URLs, or
+   ownership claims. If ownership cannot be verified, remove the domain from
+   the allowlist.
+2. Add or edit an entry with `id`, `display_name`, `official_domains` (a list of
+   provenance objects: registered domain only, ASCII/Punycode, `source_url`,
+   `source_reference`, `verified_on`), `aliases` (lowercase, 3–63 characters,
+   `a-z`, `0-9`, `-`), optional `allowed_subdomains` (full hostnames below an
+   official domain), brand-level `source_reference`, `source_url` (HTTPS), and
+   `catalog_version`. Each domain's `source_url` must be an absolute HTTPS URL
+   hosted on one of that brand's official domains and must not be reused for
+   another domain.
+3. Increment `catalog_version` (for example `2026.12.3`) and update `updated`.
    Every entry's `catalog_version` must match the top-level value.
 4. Keep aliases distinctive. Avoid generic words that are likely to create false
    positives; short aliases are excluded from fuzzy matching automatically.
 5. Keep the catalog small and accurate. Prefer adding an official regional
    domain to an existing entry over adding a broad alias.
-6. Run the backend tests. The loader rejects malformed entries, duplicate ids,
-   aliases, or domains, non-HTTPS sources, Unicode/Punycode-mismatched official
-   domains, and allowed subdomains that are not below an official domain.
+6. Run the backend tests. The loader rejects missing or malformed provenance,
+   reused provenance URLs, duplicate ids, aliases, or domains, non-HTTPS
+   sources, Unicode/Punycode-mismatched official domains, and allowed subdomains
+   that are not below an official domain.
 
 Do not remove a brand entry just to silence a false positive without reviewing
 whether the domain is actually brand-owned. Record the reason in the commit
@@ -755,7 +774,7 @@ intelligence** section with a card per domain-related finding showing:
 - similarity percentage (or `—` when not applicable);
 - detection category;
 - detection method;
-- risk severity;
+- indicator severity (one finding, distinct from the overall risk band);
 - evidence key/value list;
 - explanation text and point contribution.
 
@@ -829,7 +848,7 @@ cd backend
 ../.venv/bin/python -m pytest
 ```
 
-**Latest executed result: 257 passed.**
+**Latest executed result: 274 passed.**
 
 Coverage includes: health and degraded health; valid scan submission; invalid
 URL, unsupported scheme, private IP, internal target, and obfuscated IPv4
@@ -837,8 +856,9 @@ literal rejection; request body limit; request timeout including slow body
 reads; CORS; unified error shape; Phase 1 URL feature rules and risk boundaries;
 PSL parsing for `co.uk`, `com.au`, `co.jp`, private suffixes (`blogspot.com`,
 `github.io`), public-suffix-only hosts, IP hosts, and unknown-suffix fallback;
-IDNA/Punycode decoding and safe Unicode escaping; catalog provenance/version
-validation and invalid-entry rejection; typosquatting insertion, deletion,
+IDNA/Punycode decoding and safe Unicode escaping; catalog version and
+per-domain provenance validation, missing/malformed provenance, reused or
+cross-domain source URLs, duplicate domains, and invalid-entry rejection; typosquatting insertion, deletion,
 substitution, transposition, repeated characters, hyphen insertion, number
 substitution, and ASCII look-alikes; legitimate official brand domains; similar
 unrelated domains and short-domain controls; Unicode homographs, raw Unicode
@@ -860,12 +880,13 @@ npm install
 npm test
 ```
 
-**Latest executed result: 37 passed.**
+**Latest executed result: 38 passed.**
 
 Coverage includes: dashboard rendering with zero and real data; URL submission;
 empty-input validation; loading state; API error handling and recovery; result
 rendering; domain intelligence cards with brand, domains, similarity, category,
-method, severity, and evidence; honest empty state for old payloads; HTML
+method, indicator severity versus overall risk band, and evidence; honest
+empty state for old payloads; HTML
 escaping of hostile domain-intelligence values and nested evidence; every
 sidebar navigation item; scanner card movement; history pagination; search and
 clearing; inspect flow; health failure state; settings persistence; findings

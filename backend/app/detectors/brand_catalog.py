@@ -1,8 +1,8 @@
 """Curated brand-domain catalog loader and validation.
 
 The catalog is a versioned JSON file next to this module. Loading validates
-the structure and checks official domains against the bundled Public Suffix
-List so an accidental subdomain or typo cannot silently enter the catalog.
+the structure, checks official domains against the bundled Public Suffix
+List, and requires first-party provenance for every official domain.
 """
 
 from __future__ import annotations
@@ -10,18 +10,32 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import SplitResult, urlsplit
 
 from app.detectors.domain_utils import split_domain
 
 CATALOG_PATH = Path(__file__).with_name("data") / "brand_catalog.json"
 _ALIAS_RE = re.compile(r"^[a-z0-9-]{3,63}$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_PROVENANCE_KEYS = frozenset({"domain", "source_url", "source_reference", "verified_on"})
 
 
 class BrandCatalogError(ValueError):
     """Raised when the brand catalog is missing or malformed."""
+
+
+@dataclass(frozen=True)
+class DomainProvenance:
+    """First-party evidence for one official registered domain."""
+
+    domain: str
+    source_url: str
+    source_reference: str
+    verified_on: str
 
 
 @dataclass(frozen=True)
@@ -31,11 +45,19 @@ class Brand:
     id: str
     display_name: str
     official_domains: tuple[str, ...]
+    domain_provenance: tuple[DomainProvenance, ...]
     aliases: tuple[str, ...]
     allowed_subdomains: tuple[str, ...]
     source_reference: str
     source_url: str
     catalog_version: str
+
+    def provenance_for(self, domain: str) -> DomainProvenance | None:
+        target = domain.lower().rstrip(".")
+        for item in self.domain_provenance:
+            if item.domain == target:
+                return item
+        return None
 
 
 class BrandCatalog:
@@ -136,6 +158,104 @@ def _validate_official_domain(domain: str, *, context: str) -> str:
     return domain
 
 
+def _parse_https_url(url: str, *, context: str, key: str) -> SplitResult:
+    if any(character.isspace() or ord(character) < 32 for character in url):
+        raise BrandCatalogError(f"{context}: '{key}' must not contain whitespace or control characters.")
+    if "\\" in url:
+        raise BrandCatalogError(f"{context}: '{key}' must not contain backslashes.")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc or not parsed.hostname:
+        raise BrandCatalogError(f"{context}: '{key}' must be an absolute https:// URL.")
+    if parsed.username is not None or parsed.password is not None:
+        raise BrandCatalogError(f"{context}: '{key}' must not contain credentials.")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise BrandCatalogError(f"{context}: '{key}' has an invalid port.") from exc
+    return parsed
+
+
+def _validate_verified_on(value: str, *, context: str) -> str:
+    if not _DATE_RE.fullmatch(value):
+        raise BrandCatalogError(f"{context}: 'verified_on' must use YYYY-MM-DD.")
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise BrandCatalogError(f"{context}: 'verified_on' is not a valid date.") from exc
+    return value
+
+
+def _parse_official_domains(
+    entry: dict[str, Any], *, context: str
+) -> tuple[tuple[str, ...], tuple[DomainProvenance, ...]]:
+    raw_domains = entry.get("official_domains")
+    if not isinstance(raw_domains, list) or not raw_domains:
+        raise BrandCatalogError(f"{context}: at least one official domain is required.")
+
+    domains: list[str] = []
+    provenance: list[DomainProvenance] = []
+    seen_domains: set[str] = set()
+    for index, item in enumerate(raw_domains):
+        item_context = f"{context} official_domains[{index}]"
+        if not isinstance(item, dict):
+            raise BrandCatalogError(
+                f"{item_context}: each official domain needs a provenance object with "
+                "domain, source_url, source_reference, and verified_on."
+            )
+        unknown_keys = set(item) - _PROVENANCE_KEYS
+        if unknown_keys:
+            raise BrandCatalogError(
+                f"{item_context}: unknown provenance field(s): {', '.join(sorted(unknown_keys))}."
+            )
+        domain = _validate_official_domain(
+            _require_string(item, "domain", context=item_context), context=item_context
+        )
+        if domain in seen_domains:
+            raise BrandCatalogError(f"{context}: duplicate official domain '{domain}'.")
+        seen_domains.add(domain)
+        source_url = _require_string(item, "source_url", context=item_context)
+        _parse_https_url(source_url, context=item_context, key="source_url")
+        source_reference = _require_string(item, "source_reference", context=item_context)
+        verified_on = _validate_verified_on(
+            _require_string(item, "verified_on", context=item_context), context=item_context
+        )
+        domains.append(domain)
+        provenance.append(
+            DomainProvenance(
+                domain=domain,
+                source_url=source_url,
+                source_reference=source_reference,
+                verified_on=verified_on,
+            )
+        )
+
+    official_domains = tuple(domains)
+    official_set = set(official_domains)
+    seen_urls: set[str] = set()
+    for item in provenance:
+        item_context = f"{context} domain '{item.domain}'"
+        parsed = _parse_https_url(item.source_url, context=item_context, key="source_url")
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        host_parts = split_domain(hostname)
+        if host_parts.is_ip_address or host_parts.registered_domain not in official_set:
+            raise BrandCatalogError(
+                f"{item_context}: provenance source_url must be hosted on one of the brand's "
+                "official domains."
+            )
+        if host_parts.registered_domain != item.domain and parsed.path in {"", "/"}:
+            raise BrandCatalogError(
+                f"{item_context}: cross-domain provenance must point to a specific page, "
+                "not a brand homepage."
+            )
+        if item.source_url in seen_urls:
+            raise BrandCatalogError(
+                f"{item_context}: provenance source_url is reused by another official domain."
+            )
+        seen_urls.add(item.source_url)
+
+    return official_domains, tuple(provenance)
+
+
 def parse_catalog(data: dict[str, Any]) -> BrandCatalog:
     """Validate catalog JSON data and return an indexed catalog."""
     if not isinstance(data, dict):
@@ -157,12 +277,7 @@ def parse_catalog(data: dict[str, Any]) -> BrandCatalog:
             raise BrandCatalogError(f"{context}: invalid brand id '{brand_id}'.")
         context = f"entry '{brand_id}'"
         display_name = _require_string(entry, "display_name", context=context)
-        official_domains = tuple(
-            _validate_official_domain(domain, context=context)
-            for domain in _require_string_list(entry, "official_domains", context=context)
-        )
-        if not official_domains:
-            raise BrandCatalogError(f"{context}: at least one official domain is required.")
+        official_domains, domain_provenance = _parse_official_domains(entry, context=context)
         aliases = _require_string_list(entry, "aliases", context=context)
         if not aliases:
             raise BrandCatalogError(f"{context}: at least one alias is required.")
@@ -182,8 +297,13 @@ def parse_catalog(data: dict[str, Any]) -> BrandCatalog:
                 )
         source_reference = _require_string(entry, "source_reference", context=context)
         source_url = _require_string(entry, "source_url", context=context)
-        if not source_url.startswith("https://"):
-            raise BrandCatalogError(f"{context}: 'source_url' must use https://.")
+        parsed_source = _parse_https_url(source_url, context=context, key="source_url")
+        source_host = (parsed_source.hostname or "").lower().rstrip(".")
+        source_parts = split_domain(source_host)
+        if source_parts.is_ip_address or source_parts.registered_domain not in official_domains:
+            raise BrandCatalogError(
+                f"{context}: 'source_url' must be hosted on one of the brand's official domains."
+            )
         entry_version = _require_string(entry, "catalog_version", context=context)
         if entry_version != catalog_version:
             raise BrandCatalogError(
@@ -194,6 +314,7 @@ def parse_catalog(data: dict[str, Any]) -> BrandCatalog:
                 id=brand_id,
                 display_name=display_name,
                 official_domains=official_domains,
+                domain_provenance=domain_provenance,
                 aliases=aliases,
                 allowed_subdomains=allowed_subdomains,
                 source_reference=source_reference,

@@ -203,7 +203,7 @@ function renderDomainCard(finding, registeredDomain) {
     ["Similarity", escapeHtml(formatSimilarity(finding.similarity))],
     ["Detection category", escapeHtml(formatToken(finding.category))],
     ["Detection method", escapeHtml(formatToken(finding.detection_method))],
-    ["Risk severity", severityBadge(finding.severity)],
+    ["Indicator severity", severityBadge(finding.severity)],
   ];
   const gridHtml = items
     .map(
@@ -484,6 +484,7 @@ export function renderScanResult(result) {
 
     <div class="result-section">
       <h3>Domain intelligence <span class="count-pill">${domainFindings.length}</span></h3>
+      <p class="card-subtitle">Indicator severity describes one finding. The overall risk band describes the summed scan score.</p>
       <div class="domain-intel-list">${domainIntelHtml}</div>
     </div>
 

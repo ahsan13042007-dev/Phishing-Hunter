@@ -74,6 +74,7 @@ def analyze_domain(
     official_brand = active_catalog.find_official_brand(parts.registered_domain)
     if official_brand is not None:
         allowed = active_catalog.is_allowed_subdomain(parts.hostname, official_brand)
+        provenance = official_brand.provenance_for(parts.registered_domain)
         info = build_finding(
             code="protected_brand_domain",
             name="Official protected brand domain",
@@ -91,8 +92,17 @@ def analyze_domain(
                 "official_domains": list(official_brand.official_domains),
                 "allowed_subdomain": allowed,
                 "catalog_version": official_brand.catalog_version,
-                "source_reference": official_brand.source_reference,
-                "source_url": official_brand.source_url,
+                "source_reference": (
+                    provenance.source_reference
+                    if provenance is not None
+                    else official_brand.source_reference
+                ),
+                "source_url": (
+                    provenance.source_url if provenance is not None else official_brand.source_url
+                ),
+                "provenance_verified_on": (
+                    provenance.verified_on if provenance is not None else None
+                ),
             },
             matched_brand=official_brand.id,
             matched_brand_name=official_brand.display_name,

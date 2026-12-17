@@ -265,52 +265,85 @@ Edge cases:
 
 ```json
 {
-  "catalog_version": "2026.12.1",
+  "catalog_version": "2026.12.2",
   "updated": "2026-12-17",
   "description": "...",
   "entries": [
     {
       "id": "paypal",
       "display_name": "PayPal",
-      "official_domains": ["paypal.com", "paypal.co.uk", "..."],
+      "official_domains": [
+        {
+          "domain": "paypal.com",
+          "source_url": "https://www.paypal.com/us/home",
+          "source_reference": "PayPal US home page hosted on paypal.com; reviewed 2026-12-17.",
+          "verified_on": "2026-12-17"
+        },
+        {
+          "domain": "paypal.co.uk",
+          "source_url": "https://www.paypal.co.uk/",
+          "source_reference": "PayPal UK country domain; HTTPS request redirected to paypal.com/uk/home on 2026-12-17.",
+          "verified_on": "2026-12-17"
+        }
+      ],
       "aliases": ["paypal"],
       "allowed_subdomains": ["www.paypal.com", "www.paypal.me"],
       "source_reference": "PayPal official public website ... reviewed 2026-12-17 ...",
       "source_url": "https://www.paypal.com/",
-      "catalog_version": "2026.12.1"
+      "catalog_version": "2026.12.2"
     }
   ]
 }
 ```
 
 The catalog starts with 14 major brands chosen for distinctive names and
-verifiable official domains.
+verifiable official domains. Every official registered domain has its own
+provenance object. The brand-level `source_url` and `source_reference` describe
+the brand identity only; they are not used as the evidence for a regional or
+service domain.
 
 `parse_catalog` validates:
 
 - top-level `catalog_version`, `updated`, non-empty `entries`;
 - per-entry `id`, `display_name`, `official_domains`, `aliases`,
   `allowed_subdomains`, `source_reference`, `source_url`, `catalog_version`;
-- official domains are lowercase ASCII registered domains under the bundled
+- every `official_domains` item is a provenance object with exactly `domain`,
+  `source_url`, `source_reference`, and `verified_on`;
+- provenance domains are lowercase ASCII registered domains under the bundled
   PSL, never subdomains, public suffixes, wildcards, or IPs;
+- `source_url` is an absolute HTTPS URL with no credentials, whitespace, or
+  control characters, and is hosted on one of the brand's official domains;
+- a cross-domain provenance URL (hosted on another official domain of the same
+  brand) must point to a specific page, not a root homepage;
+- every provenance `source_url` is unique within the brand, so one generic URL
+  cannot cover several domains;
+- `source_reference` is non-empty and `verified_on` is a valid `YYYY-MM-DD` date;
 - aliases match `^[a-z0-9-]{3,63}$`;
 - allowed subdomains are real subdomains below an official domain;
-- source URLs use HTTPS;
+- the entry-level `source_url` uses HTTPS and is hosted on an official domain;
 - entry `catalog_version` equals the top-level version;
-- no duplicate brand id, official domain, or alias across entries.
+- no duplicate brand id, official domain (within or across brands), or alias.
 
 `BrandCatalog` builds indexes for official-domain lookup and alias iteration.
-`load_catalog()` is cached once per process. The JSON file is part of the
-backend package, so the Docker image includes it through `COPY app ./app`.
+`Brand.provenance_for(domain)` returns the provenance object for a specific
+registered domain. `load_catalog()` is cached once per process. The JSON file is
+part of the backend package, so the Docker image includes it through
+`COPY app ./app`. Official-brand findings include the matching domain's
+provenance (`source_url`, `source_reference`, `provenance_verified_on`) in their
+evidence.
 
 **Maintenance procedure:**
 
-1. Confirm ownership with the brand's official site and an RDAP/WHOIS check.
-   Never invent official domains.
-2. Add the entry or official domain and bump the top-level and entry versions.
-3. Keep aliases narrow; avoid generic words that create false positives.
-4. Run `pytest` from `backend/`. Invalid catalog data fails at load.
-5. Document the source in the entry and in the commit message.
+1. Confirm ownership with a first-party page hosted on the domain, or another
+   specific first-party page, and an RDAP/WHOIS check when needed. Never invent
+   official domains, URLs, or ownership claims.
+2. Add or edit the provenance object for each domain: `domain`, `source_url`,
+   `source_reference`, and `verified_on`. If ownership cannot be verified,
+   remove the domain from the allowlist.
+3. Bump the top-level and entry `catalog_version` values and update `updated`.
+4. Keep aliases narrow; avoid generic words that create false positives.
+5. Run `pytest` from `backend/`. Invalid catalog data fails at load.
+6. Document the source in the commit message.
 
 ### 4.6 Offline domain-intelligence pipeline
 
@@ -322,7 +355,8 @@ with `parts` and `findings`.
 3. **Official brand check**: if `registered_domain` is in the catalog's
    official-domain index, return one informational `protected_brand_domain`
    finding (+0) and stop. Brand-owned domains are never flagged as
-   impersonation merely for containing the brand name.
+   impersonation merely for containing the brand name. Its evidence uses the
+   provenance of the matched registered domain.
 4. **Run detectors**:
    - `detect_homograph`
    - `detect_typosquatting`
@@ -437,6 +471,12 @@ Notes:
 - Risk bands are unchanged: 0–29 low, 30–59 medium, 60–79 high, 80–100
   critical. `classify_risk` rejects booleans, non-integers, and out-of-range
   values.
+- **Finding severity is not the overall risk band.** Finding severity describes
+  one individual indicator. The overall risk band describes the aggregate scan
+  score. For example, the Unicode homograph finding for `раураl.com` has
+  severity `critical` and contributes 60 points; the total score is 60, which
+  falls in the High risk band (60–79). The dashboard labels the per-finding
+  value **Indicator severity** to keep the two concepts distinct.
 - Phase 1 keyword matching still scans `hostname + path + query` for generic
   lure words. A brand-owned domain can still get +5 for a path keyword such as
   `login`, but it does not get a brand-impersonation finding.
@@ -527,7 +567,7 @@ section with one card per finding showing:
 - observed domain (`observed_domain` or the registered domain);
 - similarity percentage from the 0–1 value, or `—` when not applicable;
 - detection category and detection method (underscores shown as spaces);
-- risk severity badge;
+- indicator severity badge (distinct from the overall risk band);
 - point contribution;
 - description and explanation;
 - evidence key/value list, including nested objects and arrays converted to
@@ -536,6 +576,8 @@ section with one card per finding showing:
 When no domain finding exists, the section shows an honest empty state. Old
 Phase 1 result payloads without the new fields render safely. The meta rows
 show submitted hostname, safe Unicode hostname, and registered domain (PSL).
+The section states that indicator severity describes one finding, while the
+overall risk band describes the summed scan score.
 
 Every dynamic value (names, descriptions, brand fields, domains, category,
 method, evidence keys, evidence values, nested JSON strings) passes through
@@ -625,14 +667,15 @@ Residual risks and false-positive considerations:
 
 ## 8. Testing strategy
 
-- **Backend (pytest, 257 tests executed and passing):**
+- **Backend (pytest, 274 tests executed and passing):**
   - Phase 1 health, analyzer rules, validation/target blocking, middleware,
     persistence, pagination/search, stats, CORS, and error shape.
   - PSL edge cases: `co.uk`, `com.au`, `co.jp`, private suffixes
     (`blogspot.com`, `github.io`), public-suffix-only hosts, IP hosts,
     unknown-suffix fallback, and offline PSL access with socket/urlopen blocked.
-  - Catalog version/provenance validation, extension, duplicate rejection, and
-    malformed entries.
+  - Catalog version and per-domain provenance validation, missing/malformed
+    provenance rejection, reused or cross-domain source URLs, duplicate domain
+    rejection, extension, and valid per-domain evidence.
   - Every typosquatting method, exact unofficial brand, official regional
     domains, similarity bounds, and false-positive controls.
   - Raw Unicode and Punycode homographs, mixed-script labels, benign IDN `.рф`
@@ -643,11 +686,11 @@ Residual risks and false-positive considerations:
     boundaries.
   - Old stored Phase 1 records, old/new finding serialization, safe feature
     defaults, extended API fields, and offline API scans.
-- **Frontend (Node test runner + jsdom, 37 tests executed and passing):**
+- **Frontend (Node test runner + jsdom, 38 tests executed and passing):**
   API client behavior; navigation; scanner states; domain intelligence cards;
-  similarity formatting; honest empty states; escaping of hostile brand,
-  domain, method, and nested evidence values; old payload compatibility; history
-  and findings; settings.
+  similarity formatting; indicator severity versus overall risk band; honest
+  empty states; escaping of hostile brand, domain, method, and nested evidence
+  values; old payload compatibility; history and findings; settings.
 - Tests use a temporary SQLite database set through `DATABASE_URL` before app
   import and never touch the development database.
 
@@ -657,9 +700,9 @@ Residual risks and false-positive considerations:
    `ScanFinding`. New detectors can be added to `domain_intelligence.py` without
    changing database or route code. The one-primary-finding policy centralizes
    double-counting control.
-2. **Catalog growth:** add verified domains or brands in one JSON file. The
-   validation layer protects catalog integrity. A future source-attribution
-   field can expand without breaking readers.
+2. **Catalog growth:** add verified domains or brands in one JSON file. Each
+   official domain already carries per-domain provenance; the validation layer
+   protects catalog integrity and rejects missing or malformed evidence.
 3. **Isolated inspection worker:** a queue plus worker containers with no access
    to the backend network, database, or host services; restricted egress through
    a proxy; DNS resolution and private/link-local/metadata blocking at connect
