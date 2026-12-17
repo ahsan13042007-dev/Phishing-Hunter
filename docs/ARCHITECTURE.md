@@ -41,9 +41,9 @@ Those capabilities are planned for later phases and are described in section
                          +--------------------------------+
                          |  FastAPI backend (:8000)       |
                          |                                |
-  Request size limit --->|  CORS -> timeout -> size limit |
-  Request timeout   ---> |  -> route -> validation        |
-  CORS allow-list   ---> |  -> analyzer -> service        |
+  Request size limit --->|  CORS -> timeout (wraps body read) |
+  Request timeout   ---> |  -> body limit -> route        |
+  CORS allow-list   ---> |  -> validation -> analyzer     |
                          +---------------+----------------+
                                          |
                                          v
@@ -376,7 +376,8 @@ throwing.
 
 `docker-compose.yml` defines two services on a private Compose network:
 
-- `backend`: Python 3.12 slim, non-root `app` user, Uvicorn on port 8000,
+- `backend`: Python 3.12 slim, non-root `app` user, Uvicorn on container port 8000,
+  published to host loopback only (`127.0.0.1:8000`) by default,
   container healthcheck against `/api/health`, named volume
   `phishing_hunter_data` at `/app/data`.
 - `frontend`: nginx Alpine on container port 8080, published as host port 8081
@@ -395,8 +396,8 @@ Implemented in Phase 1:
   classification for IPv4, IPv6, and legacy IPv4 literals.
 - No URL fetching, DNS resolution, page rendering, form submission, or script
   execution.
-- Request size limit and request timeout at middleware level, plus client-side
-  fetch timeout.
+- Request size limit and request timeout at middleware level. The timeout wraps
+  body buffering as well as endpoint processing; the frontend also has a fetch timeout.
 - Environment-based CORS allow-list with credentials disabled.
 - Generic database errors; no secrets or stack traces in responses.
 - HTML escaping of all dynamic data and a restrictive Content Security Policy
