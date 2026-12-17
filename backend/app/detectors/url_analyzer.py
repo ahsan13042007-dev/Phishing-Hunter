@@ -1,10 +1,12 @@
 """Deterministic, offline URL feature extraction and preliminary scoring.
 
-Phase 1 does not fetch URLs, resolve DNS, inspect page content, compare brands,
-or query reputation feeds. Every point in the score comes from a named finding
-whose contribution is visible to the caller.
+Phase 1 URL rules are preserved. Phase 2A adds offline domain intelligence
+(PSL-based domain parsing, typosquatting, Unicode homographs, combosquatting,
+and deceptive subdomains). Nothing fetches URLs, resolves DNS, inspects page
+content, or queries reputation feeds. Every point in the score comes from a
+named finding whose contribution is visible to the caller.
 
-Scoring rules (each indicator family is counted at most once):
+Phase 1 scoring rules (each indicator family is counted at most once):
 
 * Unencrypted HTTP scheme ............................ +10 (medium)
 * Public IP address used as the hostname ............. +20 (high)
@@ -17,7 +19,16 @@ Scoring rules (each indicator family is counted at most once):
   or 4+ percent escapes ............................. +5 (low)
 * Suspicious keywords: 1 / 2 / 3+ distinct terms ..... +5 / +10 / +15
 
-The total is capped at 100.
+Phase 2A domain intelligence adds at most one positive-point domain finding
+per scan (capped at 100 overall):
+
+* Unicode homograph brand label ...................... +60 (critical)
+* Typosquatting label ............................... +35 (high)
+* Brand name on an unofficial domain ................ +35 (high)
+* Combosquatting label .............................. +35 (high)
+* Deceptive brand subdomain ......................... +30 (high)
+* Mixed-script hostname without a brand match ....... +30 (high)
+* Official brand domain / benign IDN ................ +0 (informational)
 """
 
 from __future__ import annotations
@@ -27,6 +38,8 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from app.core.security import NormalizedUrl, validate_and_normalize_url
+from app.detectors.domain_intelligence import DomainIntelligenceResult, analyze_domain
+from app.detectors.domain_utils import DomainParts
 from app.schemas.scan import ScanFeatures, ScanFinding
 
 RISK_LABELS: dict[str, str] = {
@@ -44,23 +57,6 @@ _RISK_BANDS: tuple[tuple[int, str], ...] = (
     (100, "critical"),
 )
 
-# A small approximation of multi-label public suffixes. A complete solution
-# needs the Public Suffix List; see docs/ARCHITECTURE.md for the limitation.
-MULTI_LABEL_SUFFIXES = frozenset(
-    {
-        "ac.in", "ac.jp", "ac.uk", "co.ae", "co.id", "co.il", "co.in", "co.jp",
-        "co.ke", "co.kr", "co.nz", "co.th", "co.uk", "co.za", "com.ar", "com.au",
-        "com.br", "com.cn", "com.co", "com.eg", "com.hk", "com.mx", "com.my",
-        "com.ng", "com.pe", "com.ph", "com.pk", "com.sa", "com.sg", "com.tr",
-        "com.tw", "edu.au", "gob.mx", "go.jp", "go.kr", "gov.au", "gov.br",
-        "gov.cn", "gov.hk", "gov.in", "gov.sa", "gov.sg", "gov.tr", "gov.tw",
-        "gov.uk", "govt.nz", "gov.za", "me.uk", "ne.jp", "net.au", "net.br",
-        "net.cn", "net.in", "net.nz", "net.uk", "org.au", "org.br", "org.cn",
-        "org.hk", "org.in", "org.mx", "org.nz", "org.sg", "org.tr", "org.tw",
-        "org.uk", "org.za", "or.jp", "or.kr",
-    }
-)
-
 SUSPICIOUS_KEYWORDS: tuple[str, ...] = (
     "login", "signin", "sign-in", "verify", "verification", "account", "secure",
     "security", "update", "password", "passwd", "credential", "credentials",
@@ -75,15 +71,17 @@ _DOUBLE_ENCODING_RE = re.compile(r"%25[0-9A-Fa-f]{2}")
 _ENCODED_DELIMITER_RE = re.compile(r"%(?:2f|5c|40|3a|3f|23|26|3d|2e)", re.IGNORECASE)
 
 PRELIMINARY_DISCLAIMER = (
-    "Phase 1 preliminary heuristic score. It is not a confirmed phishing verdict. "
+    "Offline heuristic score. It is not a confirmed phishing verdict. "
     "The URL was analyzed offline and was not visited. HTTPS alone does not mean "
-    "a website is legitimate."
+    "a website is legitimate. A similarity score is not a probability of phishing."
 )
 
 OFFLINE_EXPLANATION_TAIL = (
-    "This is an offline assessment of URL features only: the URL was not visited, "
-    "no page content was downloaded, and no reputation feed was checked. HTTPS alone "
-    "does not make a site legitimate. This is not a confirmed phishing verdict."
+    "This is an offline assessment of URL and domain text only: the URL was not "
+    "visited, no page content was downloaded, and no reputation feed was checked. "
+    "A similarity score is not a probability of phishing, and a suspicious domain "
+    "is not a confirmed phishing website. HTTPS alone does not make a site "
+    "legitimate. This is not a confirmed phishing verdict."
 )
 
 
@@ -113,24 +111,6 @@ def classify_risk(score: int) -> str:
     raise AssertionError("Risk bands must cover the full score range.")  # pragma: no cover
 
 
-def approximate_registered_domain(hostname: str, is_ip_address: bool = False) -> str:
-    """Approximate the registrable domain without a Public Suffix List.
-
-    The last two labels are used, except for a bundled list of common
-    multi-label suffixes such as ``co.uk``. Private suffixes (for example
-    ``blogspot.com``) and less common public suffixes are not handled.
-    """
-    if is_ip_address:
-        return hostname
-    labels = hostname.split(".")
-    if len(labels) < 2:
-        return hostname
-    last_two = ".".join(labels[-2:])
-    if last_two in MULTI_LABEL_SUFFIXES and len(labels) >= 3:
-        return ".".join(labels[-3:])
-    return last_two
-
-
 def build_explanation(score: int, risk_level: str, findings: list[ScanFinding]) -> str:
     """Build a plain-language explanation from stored score and findings."""
     label = RISK_LABELS.get(risk_level, risk_level)
@@ -142,7 +122,7 @@ def build_explanation(score: int, risk_level: str, findings: list[ScanFinding]) 
             f"{finding.name} (+{finding.contribution})" for finding in risk_findings
         )
         explanation = (
-            f"Preliminary risk score {score}/100 ({label}). Points came from these URL "
+            f"Preliminary risk score {score}/100 ({label}). Points came from these offline "
             f"indicators: {parts}. Each indicator family is counted once."
         )
         if raw_total > score:
@@ -176,16 +156,12 @@ def _add_finding(
     )
 
 
-def _extract_features(normalized: NormalizedUrl) -> tuple[ScanFeatures, dict[str, object]]:
-    """Extract raw URL features without assigning any score."""
-    labels = normalized.hostname.split(".")
-    registered_domain = approximate_registered_domain(
-        normalized.hostname, normalized.is_ip_address
-    )
-    if normalized.is_ip_address:
-        subdomain_count = 0
-    else:
-        subdomain_count = max(0, len(labels) - len(registered_domain.split(".")))
+def _extract_features(
+    normalized: NormalizedUrl, parts: DomainParts
+) -> tuple[ScanFeatures, dict[str, object]]:
+    """Extract raw URL and PSL domain features without assigning any score."""
+    registered_domain = parts.registered_domain
+    subdomain_count = 0 if parts.is_ip_address else len(parts.subdomains)
 
     url_length = len(normalized.normalized_url)
     target = normalized.path + (f"?{normalized.query}" if normalized.query else "")
@@ -216,7 +192,13 @@ def _extract_features(normalized: NormalizedUrl) -> tuple[ScanFeatures, dict[str
 
     features = ScanFeatures(
         hostname=normalized.hostname,
+        submitted_hostname=normalized.submitted_hostname,
+        unicode_hostname=parts.unicode_hostname,
         registered_domain=registered_domain,
+        effective_tld=parts.effective_tld,
+        subdomains=list(parts.subdomains),
+        is_private_suffix=parts.is_private_suffix,
+        is_idn=parts.is_idn,
         url_length=url_length,
         subdomain_count=subdomain_count,
         uses_https=normalized.scheme == "https",
@@ -242,7 +224,10 @@ def analyze_url(raw_url: str, *, max_length: int = 2048) -> AnalysisResult:
     Raises ``URLValidationError`` for malformed, unsupported, or non-public URLs.
     """
     normalized = validate_and_normalize_url(raw_url, max_length=max_length)
-    features, extras = _extract_features(normalized)
+    domain_result: DomainIntelligenceResult = analyze_domain(
+        normalized.hostname, is_ip_address=normalized.is_ip_address
+    )
+    features, extras = _extract_features(normalized, domain_result.parts)
     findings: list[ScanFinding] = []
 
     # 1. Transport scheme.
@@ -332,8 +317,8 @@ def analyze_url(raw_url: str, *, max_length: int = 2048) -> AnalysisResult:
             code="excessive_subdomain_depth",
             name="Excessive subdomain depth",
             description=(
-                f"The hostname has {features.subdomain_count} subdomains below the approximate "
-                f"registered domain '{features.registered_domain}'. Deep subdomain chains can "
+                f"The hostname has {features.subdomain_count} subdomains below the registered "
+                f"domain '{features.registered_domain}'. Deep subdomain chains can "
                 "make a URL appear to belong to another service."
             ),
             severity="medium",
@@ -436,6 +421,11 @@ def analyze_url(raw_url: str, *, max_length: int = 2048) -> AnalysisResult:
             severity=severity,
             contribution=contribution,
         )
+
+    # 9. Offline domain intelligence (PSL, brand look-alikes, IDN checks).
+    # The orchestrator returns at most one positive-point domain finding, so
+    # multiple variations of the same look-alike are not double-counted.
+    findings.extend(domain_result.findings)
 
     # Show risk findings first, highest contribution first; informational last.
     findings.sort(key=lambda finding: (finding.contribution == 0, -finding.contribution))

@@ -58,10 +58,23 @@ class NormalizedUrl:
     normalized_url: str
     scheme: str
     hostname: str
+    submitted_hostname: str
     port: int | None
     is_ip_address: bool
     path: str
     query: str
+
+
+def _submitted_hostname_from_netloc(netloc: str) -> str:
+    """Keep the host text as submitted (case and Unicode) for safe display."""
+    if netloc.startswith("["):
+        closing = netloc.find("]")
+        if closing != -1:
+            return netloc[1:closing]
+    host_part, separator, port_part = netloc.rpartition(":")
+    if separator and port_part.isdigit():
+        return host_part
+    return netloc
 
 
 def _parse_ip_literal(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -163,6 +176,8 @@ def validate_and_normalize_url(raw_url: str, *, max_length: int = 2048) -> Norma
     except ValueError as exc:
         raise URLValidationError("invalid_url", "The URL is malformed.") from exc
 
+    submitted_hostname = _submitted_hostname_from_netloc(parsed.netloc) if parsed.netloc else ""
+
     scheme = parsed.scheme.lower()
     if not scheme:
         raise URLValidationError("invalid_url", "URL must start with http:// or https://.")
@@ -195,6 +210,7 @@ def validate_and_normalize_url(raw_url: str, *, max_length: int = 2048) -> Norma
         normalized_url=normalized,
         scheme=scheme,
         hostname=hostname,
+        submitted_hostname=submitted_hostname,
         port=port,
         is_ip_address=is_ip_address,
         path=path,

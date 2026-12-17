@@ -1,0 +1,195 @@
+{
+  "catalog_version": "2026.12.1",
+  "updated": "2026-12-17",
+  "description": "Curated protected-brand catalog for offline brand-impersonation detection. Every entry lists official registered domains, recognized aliases, optional known official subdomains, and a source reference. Verify ownership (for example with RDAP) before adding or changing an entry.",
+  "entries": [
+    {
+      "id": "paypal",
+      "display_name": "PayPal",
+      "official_domains": [
+        "paypal.com",
+        "paypal.co.uk",
+        "paypal.de",
+        "paypal.fr",
+        "paypal.com.au",
+        "paypal.me"
+      ],
+      "aliases": ["paypal"],
+      "allowed_subdomains": ["www.paypal.com", "www.paypal.me"],
+      "source_reference": "PayPal official public website and regional site links; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.paypal.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "apple",
+      "display_name": "Apple",
+      "official_domains": [
+        "apple.com",
+        "apple.co.uk",
+        "apple.com.au",
+        "apple.de",
+        "icloud.com"
+      ],
+      "aliases": ["apple", "icloud"],
+      "allowed_subdomains": ["www.apple.com", "www.icloud.com", "account.apple.com"],
+      "source_reference": "Apple official public website, regional site links, and iCloud service pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.apple.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "google",
+      "display_name": "Google",
+      "official_domains": [
+        "google.com",
+        "google.co.uk",
+        "google.de",
+        "google.fr",
+        "google.co.in",
+        "google.com.au",
+        "google.ca",
+        "google.co.jp",
+        "google.com.br",
+        "google.org",
+        "google.dev",
+        "gmail.com"
+      ],
+      "aliases": ["google", "gmail"],
+      "allowed_subdomains": ["accounts.google.com", "mail.google.com", "drive.google.com"],
+      "source_reference": "Google official public website, regional site links, and Gmail service pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.google.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "microsoft",
+      "display_name": "Microsoft",
+      "official_domains": [
+        "microsoft.com",
+        "microsoftonline.com",
+        "live.com",
+        "office.com",
+        "office365.com",
+        "outlook.com",
+        "xbox.com"
+      ],
+      "aliases": ["microsoft", "microsoftonline", "office365", "xbox", "outlook"],
+      "allowed_subdomains": ["login.microsoftonline.com", "account.microsoft.com", "www.microsoft.com"],
+      "source_reference": "Microsoft official public website, Microsoft account sign-in pages, and Xbox service pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.microsoft.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "amazon",
+      "display_name": "Amazon",
+      "official_domains": [
+        "amazon.com",
+        "amazon.co.uk",
+        "amazon.de",
+        "amazon.fr",
+        "amazon.ca",
+        "amazon.com.au",
+        "amazon.in",
+        "amazon.co.jp"
+      ],
+      "aliases": ["amazon"],
+      "allowed_subdomains": ["www.amazon.com", "signin.aws.amazon.com"],
+      "source_reference": "Amazon official public website and regional site links; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.amazon.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "meta",
+      "display_name": "Meta",
+      "official_domains": [
+        "facebook.com",
+        "meta.com",
+        "instagram.com",
+        "whatsapp.com"
+      ],
+      "aliases": ["facebook", "meta", "instagram", "whatsapp"],
+      "allowed_subdomains": ["www.facebook.com", "www.instagram.com", "web.whatsapp.com"],
+      "source_reference": "Meta official public website and Facebook, Instagram, and WhatsApp service pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.meta.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "netflix",
+      "display_name": "Netflix",
+      "official_domains": ["netflix.com"],
+      "aliases": ["netflix"],
+      "allowed_subdomains": ["www.netflix.com"],
+      "source_reference": "Netflix official public website; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.netflix.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "github",
+      "display_name": "GitHub",
+      "official_domains": ["github.com"],
+      "aliases": ["github"],
+      "allowed_subdomains": ["gist.github.com", "www.github.com"],
+      "source_reference": "GitHub official public website and documentation pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://github.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "dropbox",
+      "display_name": "Dropbox",
+      "official_domains": ["dropbox.com"],
+      "aliases": ["dropbox"],
+      "allowed_subdomains": ["www.dropbox.com"],
+      "source_reference": "Dropbox official public website and help pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.dropbox.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "linkedin",
+      "display_name": "LinkedIn",
+      "official_domains": ["linkedin.com", "lnkd.in"],
+      "aliases": ["linkedin"],
+      "allowed_subdomains": ["www.linkedin.com"],
+      "source_reference": "LinkedIn official public website and link shortener pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.linkedin.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "discord",
+      "display_name": "Discord",
+      "official_domains": ["discord.com", "discord.gg", "discordapp.com"],
+      "aliases": ["discord"],
+      "allowed_subdomains": ["support.discord.com"],
+      "source_reference": "Discord official public website, invite domain, and support pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://discord.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "spotify",
+      "display_name": "Spotify",
+      "official_domains": ["spotify.com"],
+      "aliases": ["spotify"],
+      "allowed_subdomains": ["open.spotify.com", "support.spotify.com"],
+      "source_reference": "Spotify official public website and web player pages; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.spotify.com/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "telegram",
+      "display_name": "Telegram",
+      "official_domains": ["telegram.org", "t.me"],
+      "aliases": ["telegram"],
+      "allowed_subdomains": ["web.telegram.org"],
+      "source_reference": "Telegram official public website and short-link domain; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://telegram.org/",
+      "catalog_version": "2026.12.1"
+    },
+    {
+      "id": "dhl",
+      "display_name": "DHL",
+      "official_domains": ["dhl.com", "dhl.de"],
+      "aliases": ["dhl"],
+      "allowed_subdomains": ["www.dhl.com", "www.dhl.de"],
+      "source_reference": "DHL official public website and regional site links; reviewed 2026-12-17. Confirm domain ownership with RDAP before editing.",
+      "source_url": "https://www.dhl.com/",
+      "catalog_version": "2026.12.1"
+    }
+  ]
+}
