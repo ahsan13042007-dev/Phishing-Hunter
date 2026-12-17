@@ -6,6 +6,7 @@ import {
   escapeHtml,
   formatDateTime,
   formatNumber,
+  formatSimilarity,
   getErrorMessage,
   renderHistoryRows,
   renderRecentFindings,
@@ -43,7 +44,7 @@ test("renderScanResult shows every required result part", () => {
   assert.match(text, /Submitted URL/);
   assert.match(text, /http:\/\/8\.8\.8\.8\/login/);
   assert.match(text, /Extracted domain/);
-  assert.match(text, /Registered domain \(approx\.\)/);
+  assert.match(text, /Registered domain \(PSL\)/);
   assert.match(text, /Normalized URL/);
   assert.match(text, /Scan ID/);
   assert.match(text, /Scanned at/);
@@ -117,6 +118,163 @@ test("renderScanResult escapes hostile values from stored URLs and findings", ()
   assert.ok(html.includes("&lt;svg onload=alert(3)&gt;"));
   assert.ok(html.includes("&lt;b&gt;disclaimer&lt;/b&gt;"));
   // The only SVG left is the static disclaimer icon rendered by the template.
+  assert.equal((html.match(/<svg/g) || []).length, 1);
+});
+
+test("formatSimilarity renders a bounded percentage and a dash for missing values", () => {
+  assert.equal(formatSimilarity(0.833), "83%");
+  assert.equal(formatSimilarity(1), "100%");
+  assert.equal(formatSimilarity(0), "0%");
+  assert.equal(formatSimilarity(1.7), "100%");
+  assert.equal(formatSimilarity(-2), "0%");
+  assert.equal(formatSimilarity(null), "—");
+  assert.equal(formatSimilarity(undefined), "—");
+  assert.equal(formatSimilarity("not a number"), "—");
+});
+
+test("renderScanResult shows domain intelligence details for a look-alike finding", () => {
+  const result = sampleResult({
+    scan_id: 8,
+    submitted_url: "https://paypa1.com/login",
+    normalized_url: "https://paypa1.com/login",
+    hostname: "paypa1.com",
+    registered_domain: "paypa1.com",
+    risk_score: 40,
+    risk_level: "medium",
+    risk_label: "Medium Risk",
+    features: {
+      ...sampleResult().features,
+      hostname: "paypa1.com",
+      submitted_hostname: "PaYPa1.com",
+      unicode_hostname: "paypa1.com",
+      registered_domain: "paypa1.com",
+      effective_tld: "com",
+      subdomains: [],
+      is_ip_address: false,
+      uses_https: true,
+      suspicious_keywords: ["login"],
+    },
+    findings: [
+      {
+        code: "typosquatting_domain",
+        name: "Typosquatting look-alike domain",
+        description: "The registered domain uses a label close to PayPal. Similarity is not a probability of phishing.",
+        severity: "high",
+        contribution: 35,
+        category: "typosquatting",
+        detection_method: "number_substitution",
+        evidence: { observed_label: "paypa1", matched_alias: "paypal", similarity: 0.833 },
+        matched_brand: "paypal",
+        matched_brand_name: "PayPal",
+        expected_domain: "paypal.com",
+        observed_domain: "paypa1.com",
+        similarity: 0.833,
+        confidence: "high",
+      },
+    ],
+  });
+
+  const html = renderScanResult(result);
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  assert.match(text, /Domain intelligence 1/);
+  assert.match(text, /Protected brand detected PayPal/);
+  assert.match(text, /Official domain paypal\.com/);
+  assert.match(text, /Observed domain paypa1\.com/);
+  assert.match(text, /Similarity 83%/);
+  assert.match(text, /Detection category typosquatting/);
+  assert.match(text, /Detection method number substitution/);
+  assert.match(text, /Risk severity high/);
+  assert.match(text, /observed label paypa1/);
+  assert.match(text, /PaYPa1\.com/);
+  assert.match(html, /class="domain-card"/);
+  assert.match(html, /class="evidence-list"/);
+  assert.equal((html.match(/class="domain-card"/g) || []).length, 1);
+  // Domain cards never turn URLs or domains into clickable links.
+  assert.doesNotMatch(html, /<a\s/);
+});
+
+test("renderScanResult shows an honest empty state when no domain finding exists", () => {
+  const html = renderScanResult(sampleResult());
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  assert.match(text, /Domain intelligence 0/);
+  assert.match(text, /No protected-brand or look-alike domain indicators were detected/);
+  assert.equal((html.match(/class="domain-card"/g) || []).length, 0);
+});
+
+test("renderScanResult shows informational IDN and official-brand cards safely", () => {
+  const html = renderScanResult(sampleResult({
+    scan_id: 9,
+    submitted_url: "https://example.com/",
+    normalized_url: "https://example.com/",
+    hostname: "example.com",
+    registered_domain: "example.com",
+    risk_score: 0,
+    risk_level: "low",
+    risk_label: "Low Risk",
+    findings: [
+      {
+        code: "internationalized_domain",
+        name: "Internationalized domain name (informational)",
+        description: "Internationalized domains are normal for many languages.",
+        severity: "info",
+        contribution: 0,
+        category: "idn",
+        detection_method: "idn_informational",
+        evidence: { punycode_labels: ["xn--bcher-kva"], unicode_hostname: "bücher.example" },
+        observed_domain: "xn--bcher-kva.example",
+      },
+    ],
+  }));
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  assert.match(text, /Domain intelligence 1/);
+  assert.match(text, /Protected brand detected —/);
+  assert.match(text, /Official domain —/);
+  assert.match(text, /Observed domain xn--bcher-kva\.example/);
+  assert.match(text, /Similarity —/);
+  assert.match(text, /Detection category idn/);
+  assert.match(text, /Risk severity info/);
+  assert.match(text, /bücher\.example/);
+  assert.match(text, /\+0 pts/);
+});
+
+test("renderScanResult escapes hostile domain-intelligence fields and evidence", () => {
+  const html = renderScanResult(sampleResult({
+    findings: [
+      {
+        code: "typosquatting_domain",
+        name: '<img src=x onerror="alert(1)">',
+        description: '<script>alert("domain")</script>',
+        severity: "high",
+        contribution: 35,
+        category: "typosquatting",
+        detection_method: "<b>method</b>",
+        evidence: {
+          note: '<img src=x onerror="alert(2)">',
+          nested: { value: '<svg onload=alert(3)>' },
+          list: ['<script>alert(4)</script>'],
+        },
+        matched_brand: "<b>paypal</b>",
+        matched_brand_name: '<img src=x onerror="alert(5)">',
+        expected_domain: '<script>alert(6)</script>',
+        observed_domain: '<svg onload=alert(7)>',
+        similarity: 0.5,
+      },
+    ],
+  }));
+
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(!html.includes('<svg onload'));
+  assert.ok(!html.includes('<b>paypal</b>'));
+  assert.ok(!html.includes('<b>method</b>'));
+  assert.ok(html.includes('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;'));
+  assert.ok(html.includes('&lt;img src=x onerror=&quot;alert(2)&quot;&gt;'));
+  assert.ok(html.includes('&lt;script&gt;alert(&quot;domain&quot;)&lt;/script&gt;'));
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /Similarity 50%/);
   assert.equal((html.match(/<svg/g) || []).length, 1);
 });
 

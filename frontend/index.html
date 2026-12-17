@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Phishing Hunter is a defensive security dashboard for preliminary, offline URL analysis.">
+  <meta name="description" content="Phishing Hunter is a defensive security dashboard for offline URL and domain-intelligence analysis.">
   <meta name="theme-color" content="#060d1a">
   <title>Overview · Phishing Hunter</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -69,7 +69,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="mode-chip"><span class="mode-dot" aria-hidden="true"></span> Phase 1 · Offline analysis</div>
+        <div class="mode-chip"><span class="mode-dot" aria-hidden="true"></span> Phase 2A · Offline analysis</div>
         <p><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg> Submitted URLs are never visited.</p>
       </div>
     </aside>
@@ -99,7 +99,7 @@
             <button type="button" class="search-clear" id="searchClear" aria-label="Clear search" hidden>×</button>
           </form>
 
-          <button type="button" class="profile" id="profileButton" aria-label="Open settings for the local analyst profile" title="Local analyst profile. Sign-in is not part of Phase 1.">
+          <button type="button" class="profile" id="profileButton" aria-label="Open settings for the local analyst profile" title="Local analyst profile. Sign-in is not available yet.">
             <span class="avatar" aria-hidden="true">SA</span>
             <span class="profile-copy">
               <strong>Security Analyst</strong>
@@ -269,9 +269,10 @@
                 <h2>Offline checks in this phase</h2>
                 <ul class="check-list">
                   <li><span class="check-icon" aria-hidden="true">1</span><div><strong>Input validation</strong><p>Only public http:// and https:// URLs pass. Local, private, and internal targets are blocked.</p></div></li>
-                  <li><span class="check-icon" aria-hidden="true">2</span><div><strong>Feature extraction</strong><p>The analyzer reads URL structure only: hostname, domain, length, subdomains, port, encoding, characters, and lure keywords.</p></div></li>
-                  <li><span class="check-icon" aria-hidden="true">3</span><div><strong>Explainable scoring</strong><p>Each finding shows its points. Each indicator family is counted once, and the total is capped at 100.</p></div></li>
-                  <li><span class="check-icon" aria-hidden="true">4</span><div><strong>Saved result</strong><p>The scan is stored in SQLite and appears in history and statistics.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">2</span><div><strong>Feature extraction</strong><p>The analyzer reads URL text and domain structure only: Public Suffix List parsing, length, subdomains, port, encoding, characters, and lure keywords.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">3</span><div><strong>Offline domain intelligence</strong><p>Typosquatting, Unicode homographs, combosquatting, and deceptive subdomains are compared with a bundled brand catalog. No DNS lookup or website visit is made.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">4</span><div><strong>Explainable scoring</strong><p>Each finding shows its points and evidence. The total is capped at 100, and only one primary domain-impersonation finding is scored per scan.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">5</span><div><strong>Saved result</strong><p>The scan is stored in SQLite and appears in history and statistics.</p></div></li>
                 </ul>
               </section>
 
@@ -279,7 +280,7 @@
                 <span class="section-kicker">Important limits</span>
                 <h2>What this score is not</h2>
                 <p>A low score does not prove that a site is safe. A high score is not a confirmed phishing verdict. HTTPS only encrypts traffic; it does not prove who owns or runs a site.</p>
-                <p>Phase 1 does not visit the URL, load page content, check reputation feeds, or detect brand impersonation and look-alike domains.</p>
+                <p>Phishing Hunter never visits the URL, loads page content, resolves DNS, or checks reputation feeds. Similarity is a text score, not a probability of phishing. A suspicious domain is not a confirmed phishing website.</p>
               </section>
             </aside>
           </div>
@@ -289,9 +290,9 @@
         <section class="view" id="view-threat-intel" data-view="threat-intel" aria-label="Threat Intelligence" hidden>
           <div class="hero-card">
             <div class="hero-copy">
-              <span class="phase-badge">Phase 2 preview · not active</span>
-              <h2>Threat intelligence is not part of Phase 1</h2>
-              <p>This workspace is ready for the next phase, but it does not show live feeds, brand matching, or reputation data yet. Nothing on this page is a detection result. Use the URL Scanner for the preliminary offline checks that exist today.</p>
+              <span class="phase-badge">Later phase preview · not active</span>
+              <h2>Threat intelligence feeds are not active</h2>
+              <p>Offline brand and look-alike domain checks are part of Phase 2A and appear in URL Scanner results. This page does not show live reputation feeds or external threat data yet. Nothing on this page is a detection result.</p>
               <div class="hero-actions">
                 <button type="button" class="btn btn-primary" data-goto="scanner">Run a URL scan</button>
                 <button type="button" class="btn btn-outline" data-goto="history">Open scan history</button>
@@ -312,14 +313,14 @@
 
           <div class="roadmap-grid">
             <article class="card roadmap-card">
-              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.3c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V6L12 3Z"/><path d="m9 12 2.2 2.2L15.2 10"/></svg></span><span class="mini-badge">Planned · Phase 2</span></div>
+              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.3c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V6L12 3Z"/><path d="m9 12 2.2 2.2L15.2 10"/></svg></span><span class="mini-badge">Available · Phase 2A</span></div>
               <h3>Brand impersonation detection</h3>
-              <p>Compare URL tokens and page signals with a curated list of protected brands and their legitimate domains.</p>
+              <p>Compare registered domains and subdomains with a curated brand catalog and official domains. Available offline in URL Scanner results.</p>
             </article>
             <article class="card roadmap-card">
-              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="17" cy="17" r="2.2"/></svg></span><span class="mini-badge">Planned · Phase 2</span></div>
+              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="17" cy="17" r="2.2"/></svg></span><span class="mini-badge">Available · Phase 2A</span></div>
               <h3>Look-alike domain detection</h3>
-              <p>Check for homoglyphs, typosquatting, combosquatting, and deceptive hyphenation against known domains.</p>
+              <p>Check for homoglyphs, typosquatting, combosquatting, and deceptive subdomains with the bundled Public Suffix List. No DNS lookup is used.</p>
             </article>
             <article class="card roadmap-card">
               <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="12" rx="2"/><path d="M8 21h8M12 17v4M8 10l2.2 2.2L13 8.8"/></svg></span><span class="mini-badge">Planned · Phase 2</span></div>
@@ -334,7 +335,7 @@
           </div>
 
           <div class="notice-card">
-            <strong>Phase 1 rule:</strong> detections must stay honest. A finding appears only when a real, deterministic check produced it and its points are shown.
+            <strong>Phase 2A rule:</strong> detections must stay honest. A finding appears only when a real, deterministic offline check produced it, and its evidence, points, and limits are shown.
           </div>
         </section>
 
@@ -446,7 +447,7 @@
             <section class="card side-card">
               <span class="section-kicker">Workspace</span>
               <h2>Display preferences</h2>
-              <p class="card-subtitle">These preferences are stored only in this browser. Phase 1 has no user accounts or server-side profiles.</p>
+              <p class="card-subtitle">These preferences are stored only in this browser. Phishing Hunter has no user accounts or server-side profiles.</p>
 
               <div class="setting-row">
                 <div>
@@ -508,9 +509,9 @@
         <div>
           <span class="section-kicker">URL analysis</span>
           <h2 id="scannerTitle">Inspect a suspicious URL</h2>
-          <p class="card-subtitle">Preliminary, offline heuristic analysis. The URL is never visited or downloaded.</p>
+          <p class="card-subtitle">Offline heuristic analysis with domain intelligence. The URL is never visited or downloaded.</p>
         </div>
-        <span class="mini-badge">Phase 1</span>
+        <span class="mini-badge">Phase 2A</span>
       </div>
 
       <form id="scanForm" class="scan-form" novalidate autocomplete="off">
@@ -545,7 +546,7 @@
         </span>
         <div>
           <strong>No result yet</strong>
-          <p>Submit a public URL to see its preliminary risk score, extracted characteristics, and the reason for each point.</p>
+          <p>Submit a public URL to see its preliminary risk score, extracted characteristics, domain-intelligence details, and the reason for each point.</p>
         </div>
       </div>
 

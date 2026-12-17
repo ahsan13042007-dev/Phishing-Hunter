@@ -1,5 +1,5 @@
 /**
- * Phishing Hunter Phase 1 dashboard controller.
+ * Phishing Hunter dashboard controller.
  *
  * The DOM code is written as a testable controller: `initApp` accepts a
  * document, window, API client, and storage, so the same code runs in a browser
@@ -29,6 +29,14 @@ export const RISK_LABELS = Object.freeze({
 const RISK_KEYS = Object.freeze(["low", "medium", "high", "critical"]);
 const SEVERITY_KEYS = Object.freeze(["info", "low", "medium", "high", "critical"]);
 const SEVERITY_RANK = Object.freeze({ info: 0, low: 1, medium: 2, high: 3, critical: 4 });
+const DOMAIN_CATEGORIES = new Set([
+  "typosquatting",
+  "homograph",
+  "combosquatting",
+  "deceptive_subdomain",
+  "brand",
+  "idn",
+]);
 
 const PAGE_SIZE_OPTIONS = Object.freeze([10, 25, 50]);
 const STORAGE_KEYS = Object.freeze({
@@ -117,6 +125,105 @@ export function riskBadge(level, label = "") {
 export function severityBadge(severity) {
   const safeSeverity = normalizeSeverity(severity);
   return `<span class="sev-tag sev-${safeSeverity}">${escapeHtml(safeSeverity)}</span>`;
+}
+
+/**
+ * Format a 0..1 similarity value as a percentage. It is a text-similarity
+ * value, not a probability of phishing. Missing values render as a dash.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function formatSimilarity(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return `${Math.round(Math.max(0, Math.min(1, number)) * 100)}%`;
+}
+
+function formatToken(value) {
+  const text = String(value ?? "").replace(/_/g, " ").trim();
+  return text || "—";
+}
+
+function formatEvidenceValue(value) {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "—";
+    return value.map((item) => formatEvidenceValue(item)).join(", ");
+  }
+  if (value && typeof value === "object") {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return String(value ?? "—");
+}
+
+function renderEvidence(evidence) {
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return "";
+  const entries = Object.entries(evidence).filter(([, value]) => {
+    if (value === null || value === undefined || value === "") return false;
+    if (Array.isArray(value) && value.length === 0) return false;
+    return true;
+  });
+  if (entries.length === 0) return "";
+  const rows = entries
+    .map(
+      ([key, value]) => `<div>
+        <dt>${escapeHtml(formatToken(key))}</dt>
+        <dd>${escapeHtml(formatEvidenceValue(value))}</dd>
+      </div>`,
+    )
+    .join("");
+  return `<dl class="evidence-list">${rows}</dl>`;
+}
+
+function isDomainFinding(finding) {
+  if (!finding || typeof finding !== "object") return false;
+  return (
+    DOMAIN_CATEGORIES.has(String(finding.category || ""))
+    || Boolean(finding.matched_brand)
+    || Boolean(finding.expected_domain)
+    || Boolean(finding.observed_domain)
+    || (finding.similarity !== null && finding.similarity !== undefined)
+  );
+}
+
+function renderDomainCard(finding, registeredDomain) {
+  const points = Math.max(0, Number(finding.contribution) || 0);
+  const brand = finding.matched_brand_name || finding.matched_brand || "—";
+  const expected = finding.expected_domain || "—";
+  const observed = finding.observed_domain || registeredDomain || "—";
+  const items = [
+    ["Protected brand detected", escapeHtml(brand)],
+    ["Official domain", `<span class="mono">${escapeHtml(expected)}</span>`],
+    ["Observed domain", `<span class="mono">${escapeHtml(observed)}</span>`],
+    ["Similarity", escapeHtml(formatSimilarity(finding.similarity))],
+    ["Detection category", escapeHtml(formatToken(finding.category))],
+    ["Detection method", escapeHtml(formatToken(finding.detection_method))],
+    ["Risk severity", severityBadge(finding.severity)],
+  ];
+  const gridHtml = items
+    .map(
+      ([label, valueHtml]) => `<div class="intel-item">
+        <span class="meta-label">${escapeHtml(label)}</span>
+        <span class="intel-value">${valueHtml}</span>
+      </div>`,
+    )
+    .join("");
+  return `<article class="domain-card">
+    <div class="domain-card-head">
+      <div class="finding-title-row">
+        <span class="finding-name">${escapeHtml(finding.name || "Domain intelligence finding")}</span>
+      </div>
+      <span class="finding-points" title="Contribution to the risk score">+${points} pts</span>
+    </div>
+    <div class="domain-intel-grid">${gridHtml}</div>
+    <p class="finding-desc">${escapeHtml(finding.description || "")}</p>
+    ${renderEvidence(finding.evidence)}
+  </article>`;
 }
 
 function emptyRow(colspan, title, detail = "") {
@@ -260,6 +367,7 @@ export function renderScanResult(result) {
     ? result.risk_label
     : RISK_LABELS[level];
   const findings = Array.isArray(result?.findings) ? result.findings : [];
+  const domainFindings = findings.filter(isDomainFinding);
   const features = result?.features && typeof result.features === "object" ? result.features : {};
 
   const submittedUrl = result?.submitted_url || "";
@@ -284,6 +392,7 @@ export function renderScanResult(result) {
 
   const featureItems = [
     ["URL length", `${urlLength} characters`, ""],
+    ["Effective TLD", features.effective_tld || "—", ""],
     ["Subdomains", String(subdomains), features.excessive_subdomain_depth ? "state-no" : ""],
     ["HTTPS", features.uses_https ? "Yes" : "No", features.uses_https ? "state-yes" : "state-no"],
     ["IP-address host", features.is_ip_address ? "Yes" : "No", features.is_ip_address ? "state-no" : "state-yes"],
@@ -308,7 +417,10 @@ export function renderScanResult(result) {
 
   const explanation = result?.explanation || "No explanation was returned for this scan.";
   const disclaimer = result?.disclaimer
-    || "Phase 1 preliminary heuristic score. It is not a confirmed phishing verdict. The URL was analyzed offline and was not visited. HTTPS alone does not mean a website is legitimate.";
+    || "Offline heuristic score. It is not a confirmed phishing verdict. The URL was analyzed offline and was not visited. HTTPS alone does not mean a website is legitimate. A similarity score is not a probability of phishing.";
+  const domainIntelHtml = domainFindings.length > 0
+    ? domainFindings.map((finding) => renderDomainCard(finding, registeredDomain)).join("")
+    : '<p class="domain-empty">No protected-brand or look-alike domain indicators were detected in this offline scan.</p>';
 
   return `<div class="result-header">
       <div class="result-url-block">
@@ -336,7 +448,15 @@ export function renderScanResult(result) {
         <span class="meta-value mono">${escapeHtml(hostname)}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Registered domain (approx.)</span>
+        <span class="meta-label">Submitted hostname</span>
+        <span class="meta-value mono">${escapeHtml(features.submitted_hostname || hostname)}</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Safe Unicode hostname</span>
+        <span class="meta-value mono">${escapeHtml(features.unicode_hostname || hostname)}</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Registered domain (PSL)</span>
         <span class="meta-value mono">${escapeHtml(registeredDomain)}</span>
       </div>
       <div class="meta-item">
@@ -360,6 +480,11 @@ export function renderScanResult(result) {
     <div class="result-section">
       <h3>Analysis explanation</h3>
       <p class="explanation-text">${escapeHtml(explanation)}</p>
+    </div>
+
+    <div class="result-section">
+      <h3>Domain intelligence <span class="count-pill">${domainFindings.length}</span></h3>
+      <div class="domain-intel-list">${domainIntelHtml}</div>
     </div>
 
     <div class="result-section">

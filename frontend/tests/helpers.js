@@ -24,7 +24,7 @@ export const EMPTY_STATS = Object.freeze({
 export const HEALTHY = Object.freeze({
   status: "ok",
   service: "Phishing Hunter API",
-  version: "0.1.0",
+  version: "0.2.0",
   database: "connected",
   timestamp: "2026-12-17T12:00:00+00:00",
 });
@@ -81,7 +81,7 @@ export function sampleResult(overrides = {}) {
       excessive_subdomain_depth: false,
     },
     disclaimer:
-      "Phase 1 preliminary heuristic score. It is not a confirmed phishing verdict. The URL was analyzed offline and was not visited. HTTPS alone does not mean a website is legitimate.",
+      "Offline heuristic score. It is not a confirmed phishing verdict. The URL was analyzed offline and was not visited. HTTPS alone does not mean a website is legitimate. A similarity score is not a probability of phishing.",
     created_at: "2026-12-17T12:00:00+00:00",
     ...overrides,
   };

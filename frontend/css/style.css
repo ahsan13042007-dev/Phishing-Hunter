@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Phishing Hunter — Phase 1 dashboard
+   Phishing Hunter — Phase 2A dashboard
    Dark navy SOC visual language, built with plain CSS.
    ========================================================================== */
 
@@ -1848,6 +1848,122 @@ svg {
   padding: 12px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.domain-intel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.domain-card {
+  padding: 12px 13px;
+  border: 1px solid rgba(96, 165, 250, 0.24);
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(19, 41, 72, 0.55), rgba(7, 17, 32, 0.5));
+}
+
+.domain-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+
+.domain-intel-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.intel-item {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid rgba(26, 45, 71, 0.8);
+  border-radius: 8px;
+  background: rgba(7, 17, 32, 0.42);
+}
+
+.intel-item .meta-label {
+  margin-bottom: 3px;
+  font-size: 8.8px;
+}
+
+.intel-value {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #d7e3f5;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.intel-value .mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.domain-card .finding-desc {
+  margin-top: 0;
+}
+
+.evidence-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 9px 0 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(26, 45, 71, 0.7);
+  border-radius: 8px;
+  background: rgba(4, 11, 22, 0.45);
+}
+
+.evidence-list div {
+  min-width: 0;
+}
+
+.evidence-list dt {
+  color: var(--muted);
+  font-size: 8.8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.evidence-list dd {
+  margin: 2px 0 0;
+  color: #c3d2e6;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.domain-empty {
+  padding: 11px 12px;
+  border: 1px dashed rgba(26, 45, 71, 0.9);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .domain-intel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .evidence-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .domain-intel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .disclaimer-box {
