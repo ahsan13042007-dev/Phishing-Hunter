@@ -64,7 +64,7 @@ Browser (:8081, nginx static frontend)
    |  JSON over HTTP
    v
 FastAPI backend (:8000)
-   |  CORS -> request timeout -> request body limit
+   |  CORS -> timeout (including body read) -> body limit
    |  route -> Pydantic schema -> URL validation
    |  offline analyzer -> service -> SQLAlchemy
    v
@@ -185,8 +185,9 @@ docker compose up -d --build      # rebuild and run in the background
 
 Port and database notes:
 
-- The backend listens on container port 8000 and is published as host port
-  `BACKEND_PORT` (default 8000).
+- The backend listens on container port 8000 and is published on host loopback
+  only (`127.0.0.1`, default host port `BACKEND_PORT=8000`). It is not exposed
+  directly to other devices on your LAN.
 - The frontend nginx server listens on container port 8080 and is published as
   host port `FRONTEND_PORT` (default **8081**) to avoid conflicts with common
   local services.
@@ -571,7 +572,7 @@ cd backend
 ../.venv/bin/python -m pytest
 ```
 
-Current result: **115 passed**.
+Latest locally reported result before the hardening update: **115 passed**. The added slow-body timeout regression test must pass in CI before this branch is considered validated.
 
 Coverage includes: health and degraded health, valid scan submission, invalid
 URL rejection, unsupported scheme rejection, private IP and internal target
@@ -590,7 +591,7 @@ npm install
 npm test
 ```
 
-Current result: **30 passed**.
+Latest locally reported result before the hardening update: **30 passed**.
 
 Coverage includes: dashboard rendering with zero and real data, URL submission,
 empty-input validation, loading state during a pending request, API error
@@ -600,7 +601,8 @@ search and clearing, inspect flow, health failure state, settings persistence,
 findings aggregation, and API client requests, errors, and timeouts.
 
 The Docker Compose file has been parsed and validated against the official
-Compose Specification JSON schema. Both services define health checks, and
+Compose Specification JSON schema. The backend port is bound to host loopback
+by default; the frontend remains reachable at `http://localhost:8081`. Both services define health checks, and
 SQLite is backed by a named volume. Building and starting the images requires
 Docker Desktop, which is not available in every development environment.
 
