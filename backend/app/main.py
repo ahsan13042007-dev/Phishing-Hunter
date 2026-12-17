@@ -47,9 +47,11 @@ app = FastAPI(
     redoc_url=None,
 )
 
-# Added first so they run inside CORS handling. Error responses keep CORS headers.
-app.add_middleware(RequestTimeoutMiddleware, timeout_seconds=settings.request_timeout_seconds)
+# Starlette inserts each middleware at the front of its stack. Register the
+# body limiter first, then the timeout, so the timeout wraps body reading too.
+# Register CORS last so it remains outermost and decorates error responses.
 app.add_middleware(RequestBodyLimitMiddleware, max_bytes=settings.max_request_bytes)
+app.add_middleware(RequestTimeoutMiddleware, timeout_seconds=settings.request_timeout_seconds)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
@@ -61,7 +63,7 @@ app.add_middleware(
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    """Normalize HTTP errors to ``{"detail": {"code", "message"}}``."""
+    """Normalize HTTP errors to `{"detail": {"code", "message"}}`."""
     detail: Any = exc.detail
     if isinstance(detail, dict) and "code" in detail and "message" in detail:
         payload: Any = detail
