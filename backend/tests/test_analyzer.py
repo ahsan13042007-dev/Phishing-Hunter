@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from app.core.security import URLValidationError, validate_and_normalize_url
+from app.detectors.domain_utils import get_registered_domain
 from app.detectors.url_analyzer import (
     PRELIMINARY_DISCLAIMER,
     analyze_url,
-    approximate_registered_domain,
     build_explanation,
     classify_risk,
 )
@@ -92,12 +92,12 @@ def test_explicit_non_default_port_is_kept_and_flagged():
         ("www.example.co.uk", False, "example.co.uk"),
         ("a.b.example.co.uk", False, "example.co.uk"),
         ("shop.example.com.au", False, "example.com.au"),
-        ("foo.blogspot.com", False, "blogspot.com"),  # documented approximation limit
+        ("foo.blogspot.com", False, "foo.blogspot.com"),
         ("8.8.8.8", True, "8.8.8.8"),
     ],
 )
-def test_registered_domain_approximation(hostname, is_ip, expected):
-    assert approximate_registered_domain(hostname, is_ip) == expected
+def test_registered_domain_uses_public_suffix_list(hostname, is_ip, expected):
+    assert get_registered_domain(hostname, is_ip_address=is_ip) == expected
 
 
 def test_subdomain_count_and_excessive_depth():
