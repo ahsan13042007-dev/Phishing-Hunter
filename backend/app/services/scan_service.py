@@ -12,13 +12,13 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.security import URLValidationError
 from app.database.models import Scan
 from app.detectors.url_analyzer import (
     PRELIMINARY_DISCLAIMER,
     RISK_LABELS,
     AnalysisResult,
     analyze_url,
-    approximate_registered_domain,
     build_explanation,
 )
 from app.schemas.scan import (
@@ -54,12 +54,16 @@ def _load_findings(raw_json: str) -> list[ScanFinding]:
 
 
 def _features_for_record(record: Scan) -> tuple[str, ScanFeatures]:
-    """Rebuild extractable features from the stored normalized URL (offline).
+    """Rebuild display-only features from the stored URL (offline).
 
     The stored risk score, level, and findings stay authoritative. Features are
-    recomputed only to keep the Phase 1 database model small.
+    recomputed only to keep the database model unchanged (no migration). The
+    submitted URL is preferred so the original hostname spelling is preserved.
     """
-    analysis = analyze_url(record.normalized_url)
+    try:
+        analysis = analyze_url(record.submitted_url)
+    except URLValidationError:
+        analysis = analyze_url(record.normalized_url)
     return analysis.registered_domain, analysis.features
 
 
@@ -77,6 +81,9 @@ def _to_scan_response(record: Scan, analysis: AnalysisResult | None = None) -> S
         submitted_url=record.submitted_url,
         normalized_url=record.normalized_url,
         hostname=record.hostname,
+        submitted_hostname=features.submitted_hostname,
+        unicode_hostname=features.unicode_hostname,
+        effective_tld=features.effective_tld,
         registered_domain=registered_domain,
         risk_score=record.risk_score,
         risk_level=risk_level,  # type: ignore[arg-type]

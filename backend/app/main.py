@@ -1,4 +1,4 @@
-"""FastAPI application entry point for Phishing Hunter Phase 1."""
+"""FastAPI application entry point for Phishing Hunter."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description=(
-        "Phase 1 defensive API for offline, explainable URL feature analysis. "
+        "Defensive API for offline, explainable URL and domain-intelligence analysis. "
         "It does not visit submitted URLs and does not return confirmed phishing verdicts."
     ),
     lifespan=lifespan,

@@ -1,11 +1,11 @@
-"""Request and response schemas for the Phase 1 API."""
+"""Request and response schemas for the Phishing Hunter API."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 
 Severity = Literal["info", "low", "medium", "high", "critical"]
 RiskLevel = Literal["low", "medium", "high", "critical"]
@@ -38,7 +38,13 @@ class ScanRequest(BaseModel):
 
 
 class ScanFinding(BaseModel):
-    """One explainable indicator from the preliminary analyzer."""
+    """One explainable indicator from the offline analyzer.
+
+    Phase 1 findings only set ``code``, ``name``, ``description``, ``severity``,
+    and ``contribution``. Extended fields are optional and are omitted from
+    JSON when they are ``None``, so historical Phase 1 findings keep their
+    original shape.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -49,14 +55,68 @@ class ScanFinding(BaseModel):
     contribution: int = Field(
         ge=0, le=100, description="Points added to the risk score. Informational findings add 0."
     )
+    category: str | None = Field(
+        default=None,
+        description="Detection family, for example typosquatting or deceptive_subdomain.",
+    )
+    detection_method: str | None = Field(
+        default=None, description="Specific rule or method that produced this finding."
+    )
+    evidence: dict[str, Any] | None = Field(
+        default=None, description="Structured, human-readable evidence for this finding."
+    )
+    matched_brand: str | None = Field(
+        default=None, description="Stable catalog brand identifier, when a brand matched."
+    )
+    matched_brand_name: str | None = Field(
+        default=None, description="Display name of the matched brand, when applicable."
+    )
+    expected_domain: str | None = Field(
+        default=None, description="Legitimate domain the brand expects, when applicable."
+    )
+    observed_domain: str | None = Field(
+        default=None, description="Observed registered domain or hostname, when applicable."
+    )
+    similarity: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Text similarity from 0 to 1. It is not a probability of phishing.",
+    )
+    confidence: Literal["low", "medium", "high"] | None = Field(
+        default=None, description="Analyst-facing confidence in the indicator, when applicable."
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_fields(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        return {key: value for key, value in data.items() if value is not None}
 
 
 class ScanFeatures(BaseModel):
-    """URL characteristics extracted by the offline analyzer."""
+    """URL and domain characteristics extracted by the offline analyzer."""
 
     hostname: str
+    submitted_hostname: str = Field(
+        default="", description="Hostname as submitted, before IDNA conversion."
+    )
+    unicode_hostname: str = Field(
+        default="",
+        description="Safe Unicode display form of the hostname (NFC, controls escaped).",
+    )
     registered_domain: str = Field(
-        description="Approximate registered domain. This is not a full Public Suffix List lookup."
+        description="Registered domain from the bundled Public Suffix List (private suffixes included)."
+    )
+    effective_tld: str = Field(default="", description="Effective public suffix, such as co.uk.")
+    subdomains: list[str] = Field(
+        default_factory=list,
+        description="Subdomain labels below the registered domain, split by the PSL.",
+    )
+    is_private_suffix: bool = Field(
+        default=False, description="True when the registered domain uses a PSL private suffix."
+    )
+    is_idn: bool = Field(
+        default=False, description="True when the hostname uses IDNA/Punycode or Unicode labels."
     )
     url_length: int = Field(description="Length of the normalized URL, excluding any fragment.")
     subdomain_count: int = Field(ge=0)
@@ -80,6 +140,13 @@ class ScanResponse(BaseModel):
     submitted_url: str
     normalized_url: str
     hostname: str
+    submitted_hostname: str = Field(
+        default="", description="Hostname as submitted, before IDNA conversion."
+    )
+    unicode_hostname: str = Field(
+        default="", description="Safe Unicode display hostname."
+    )
+    effective_tld: str = Field(default="", description="Public suffix, such as co.uk.")
     registered_domain: str
     risk_score: int = Field(ge=0, le=100)
     risk_level: RiskLevel

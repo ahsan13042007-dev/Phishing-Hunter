@@ -10,7 +10,7 @@ def test_health_reports_application_and_database_status(client):
     body = response.json()
     assert body["status"] == "ok"
     assert body["service"] == "Phishing Hunter API"
-    assert body["version"] == "0.1.0"
+    assert body["version"] == "0.2.0"
     assert body["database"] == "connected"
     assert "timestamp" in body
 

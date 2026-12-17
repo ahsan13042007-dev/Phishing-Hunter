@@ -30,7 +30,7 @@ _COMMON_ERROR_RESPONSES = {
     "/scan",
     response_model=ScanResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Analyze a URL offline with the Phase 1 heuristic engine",
+    summary="Analyze a URL offline with URL heuristics and domain intelligence",
     responses={
         400: {"model": ErrorResponse, "description": "Invalid, unsupported, or non-public URL"},
         **_COMMON_ERROR_RESPONSES,

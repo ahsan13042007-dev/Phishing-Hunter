@@ -1,44 +1,65 @@
 # Phishing Hunter
 
-**Phase 1 — Project foundation and working MVP infrastructure**
+**Phase 2A — Offline domain intelligence and look-alike brand detection**
 
-Phishing Hunter is a defensive cybersecurity web application for preliminary
-analysis of phishing-style URLs. Phase 1 delivers a functional dark navy SOC
-dashboard, a FastAPI backend, an explainable offline URL analyzer, SQLite
-persistence, scan history, real database-backed statistics, Docker Compose
-deployment, and automated tests.
+Phishing Hunter is a defensive cybersecurity web application for offline analysis
+of phishing-style URLs. Phase 1 delivered the FastAPI backend, dark navy SOC
+dashboard, SQLite history, statistics, and Docker Compose deployment. Phase 2A
+adds Public Suffix List domain parsing, a curated brand-domain catalog, and
+explainable detectors for typosquatting, Unicode homographs, combosquatting,
+and deceptive subdomains.
 
-> **Scope note:** Phase 1 is a preliminary heuristic foundation. It does **not**
-> visit URLs, check reputation feeds, detect brand impersonation, or implement
-> advanced look-alike domain detection. Those capabilities belong to later
-> phases. A low score is not a safety guarantee, and a high score is not a
-> confirmed phishing verdict.
+> **Scope note:** Phishing Hunter is an offline triage aid. It does **not**
+> visit URLs, resolve DNS, download page content, run site scripts, submit
+> forms, or query reputation feeds. A low score is not a safety guarantee, and
+> a high score is not a confirmed phishing verdict. A similarity score measures
+> text similarity only; it is not a probability of phishing. A suspicious domain
+> is not a confirmed phishing website.
 
 ## Features
 
 - **SOC-style dashboard** with a compact sidebar, system status, search,
   profile placeholder, and responsive layout.
 - **URL Scanner** with input validation, loading state, error handling, and an
-  explainable result panel.
-- **Preliminary offline analyzer** extracting hostname, approximate registered
-  domain, URL length, subdomain count, HTTPS usage, IP-address hosts,
-  suspicious characters, URL encoding, lure keywords, unusual ports, and
-  excessive subdomain depth.
-- **Risk score 0–100** with four bands: Low Risk (0–29), Medium Risk (30–59),
-  High Risk (60–79), and Critical Risk (80–100).
-- **Individual findings** with name, description, severity, and point
-  contribution. Each indicator family is counted once.
+  explainable result panel plus a Domain intelligence section.
+- **Public Suffix List domain parsing** with a pinned `tldextract` dependency
+  and its bundled snapshot. Effective TLD, registered domain, and subdomains
+  are extracted correctly for multi-label suffixes such as `co.uk` and `com.au`,
+  and for private suffixes such as `blogspot.com` and `github.io`. No suffix list
+  is downloaded at runtime.
+- **Typosquatting detector** comparing PSL registered-domain labels with
+  protected brand aliases: character insertion, deletion, substitution,
+  adjacent transposition, repeated characters, hyphen insertion, number
+  substitution, and similar-looking ASCII characters.
+- **Unicode/IDN homograph detector**: Punycode (`xn--`) decoding, mixed-script
+  labels, Unicode characters visually confusable with Latin letters, and
+  brand-confusable Unicode labels. Legitimate internationalized domains get an
+  informational note instead of a malicious verdict.
+- **Combosquatting detector** for brand-plus-lure labels such as `brand-login`,
+  `brand-verify`, `brand-account`, `brand-security`, and `brand-support`.
+- **Deceptive-subdomain detector** for patterns such as
+  `brand.example-attacker.com`. Brand tokens in a path or query string are not
+  treated as domain impersonation.
+- **Curated brand catalog** (`backend/app/detectors/data/brand_catalog.json`)
+  with brand ids, display names, official registered domains, aliases, optional
+  allowed subdomains, per-domain first-party provenance, source references,
+  source URLs, and a catalog version.
+- **Explainable risk score 0–100** with four bands: Low (0–29), Medium (30–59),
+  High (60–79), Critical (80–100). Each finding carries a stable code, name,
+  description, severity, contribution, and, where applicable, category,
+  detection method, evidence, brand, expected/observed domains, similarity, and
+  confidence.
+- **No double counting**: at most one positive-point domain-impersonation finding
+  is scored per scan. Overlapping variants of the same look-alike are folded into
+  one finding.
+- **Backward-compatible API and storage**: no database migration. Historical
+  scans stay readable with their stored score, level, and findings unchanged.
+  Phase 1 finding JSON keeps its compact shape.
 - **SQLite persistence** for every completed scan, with pagination and optional
   search on history.
 - **Real statistics** for total, safe, suspicious, and high-risk scans, plus a
   risk distribution chart. No demo or fake live figures are used.
-- **Findings view** that aggregates positive-point findings across recent
-  scans; an empty database shows zeros and empty states.
-- **Threat Intelligence view** that clearly marks Phase 2 features as
-  inactive. It contains no simulated feeds or results.
-- **Functional navigation** for Overview, URL Scanner, Threat Intelligence,
-  Scan History, Findings, and Settings. Settings stores local-only display
-  preferences and shows API status.
+- **Findings view** that aggregates positive-point findings across recent scans.
 - **Defensive controls**: scheme allow-list, malformed URL rejection, blocking
   of localhost/private/internal targets (including obfuscated IPv4 literals),
   request size limits, request timeouts, environment-based CORS, HTML escaping,
@@ -50,6 +71,7 @@ deployment, and automated tests.
 | Layer | Technology |
 | --- | --- |
 | Backend | Python 3.12+, FastAPI 0.115, Uvicorn 0.34, SQLAlchemy 2.0, Pydantic 2 |
+| Domain parsing | `tldextract==5.4.0` with bundled PSL snapshot, private suffixes enabled, no runtime downloads |
 | Database | SQLite |
 | Analyzer | Pure Python, deterministic, offline |
 | Frontend | HTML5, CSS3, vanilla JavaScript (ES modules); no runtime framework or bundler |
@@ -65,31 +87,49 @@ Browser (:8081, nginx static frontend)
    v
 FastAPI backend (:8000)
    |  CORS -> timeout (including body read) -> body limit
-   |  route -> Pydantic schema -> URL validation
-   |  offline analyzer -> service -> SQLAlchemy
+   |  route -> Pydantic schema -> URL validation (IDNA, private target blocks)
+   |  Phase 1 URL feature analyzer
+   |  Phase 2A offline domain intelligence
+   |     PSL split -> brand catalog -> typosquatting / homograph /
+   |     combosquatting / deceptive-subdomain detectors -> one primary finding
+   |  service -> SQLAlchemy -> SQLite
    v
 SQLite file in named Docker volume (phishing_hunter_data)
 ```
 
-The analyzer never makes an outbound network call. The backend is stateless
-apart from SQLite, and the frontend has no build step.
+The analyzer never makes an outbound network call or DNS lookup. The backend is
+stateless apart from SQLite, and the frontend has no build step.
 
 Key modules:
 
-- `backend/app/core/security.py` — URL validation, target blocking, request
-  size limit, request timeout.
-- `backend/app/detectors/url_analyzer.py` — feature extraction, scoring rules,
-  risk classification, explanation builder.
+- `backend/app/core/security.py` — URL validation, IDNA normalization, original
+  hostname preservation, target blocking, request size limit, request timeout.
+- `backend/app/detectors/domain_utils.py` — bundled-PSL domain parsing, IDNA
+  decoding, safe Unicode display, Punycode decoding.
+- `backend/app/detectors/brand_catalog.py` and
+  `backend/app/detectors/data/brand_catalog.json` — versioned protected-brand
+  catalog, validation, and lookup indexes.
+- `backend/app/detectors/typosquatting.py` — registered-label variant detection.
+- `backend/app/detectors/homograph.py` — IDN, Punycode, confusable-skeleton, and
+  mixed-script checks.
+- `backend/app/detectors/combosquatting.py` — brand-plus-lure registered labels.
+- `backend/app/detectors/deceptive_subdomain.py` — brand in subdomain of a
+  different registered domain.
+- `backend/app/detectors/domain_intelligence.py` — offline orchestrator and
+  single-primary-finding policy.
+- `backend/app/detectors/url_analyzer.py` — Phase 1 feature extraction and
+  scoring, integrated with Phase 2A findings.
 - `backend/app/services/scan_service.py` — analyze, persist, retrieve, search,
   aggregate.
 - `backend/app/api/routes/` — health, scans, and stats endpoints.
 - `frontend/js/api.js` — API client with JSON handling, timeouts, and readable
   errors.
-- `frontend/js/app.js` — view navigation, scanner state, tables, rendering, and
-  escaping.
+- `frontend/js/app.js` — view navigation, scanner state, tables, domain
+  intelligence cards, rendering, and escaping.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed design,
-scoring rules, trust boundaries, and Phase 2 extension points.
+scoring rules, trust boundaries, catalog maintenance, and later-phase extension
+points.
 
 ## Project structure
 
@@ -107,6 +147,16 @@ scoring rules, trust boundaries, and Phase 2 extension points.
 │   │   │   ├── config.py
 │   │   │   └── security.py
 │   │   ├── detectors/
+│   │   │   ├── data/
+│   │   │   │   └── brand_catalog.json
+│   │   │   ├── brand_catalog.py
+│   │   │   ├── combosquatting.py
+│   │   │   ├── deceptive_subdomain.py
+│   │   │   ├── domain_intelligence.py
+│   │   │   ├── domain_utils.py
+│   │   │   ├── finding_factory.py
+│   │   │   ├── homograph.py
+│   │   │   ├── typosquatting.py
 │   │   │   └── url_analyzer.py
 │   │   ├── database/
 │   │   │   ├── connection.py
@@ -119,9 +169,15 @@ scoring rules, trust boundaries, and Phase 2 extension points.
 │   ├── tests/
 │   │   ├── conftest.py
 │   │   ├── test_analyzer.py
+│   │   ├── test_brand_catalog.py
+│   │   ├── test_combosquatting_and_subdomain.py
+│   │   ├── test_domain_intelligence.py
+│   │   ├── test_domain_utils.py
 │   │   ├── test_health.py
+│   │   ├── test_homograph.py
 │   │   ├── test_middleware.py
 │   │   ├── test_scans_api.py
+│   │   ├── test_typosquatting.py
 │   │   └── test_validation.py
 │   ├── .dockerignore
 │   ├── pytest.ini
@@ -182,6 +238,10 @@ docker compose down               # stop and remove containers (data stays)
 docker compose down -v            # also remove the SQLite volume (deletes scans)
 docker compose up -d --build      # rebuild and run in the background
 ```
+
+The backend image installs `tldextract==5.4.0` from `requirements.txt` during the
+Docker build. At runtime the analyzer uses the snapshot bundled in that package
+and makes no suffix-list download.
 
 Port and database notes:
 
@@ -306,6 +366,9 @@ Validation errors also include an `errors` array with `field`, `message`, and
 | `GET` | `/scans/{scan_id}` | Detailed scan result | `200`; `404` if missing |
 | `GET` | `/stats` | Statistics from stored scans | `200` |
 
+All Phase 1 routes and status codes are unchanged. Phase 2A adds optional fields
+to existing responses; it does not remove or rename fields.
+
 Common error statuses: `400` invalid/unsupported/blocked URL, `404` unknown
 scan or route, `405` method not allowed, `413` request body too large, `422`
 schema validation failure (including bad pagination or malformed JSON), `503`
@@ -313,15 +376,11 @@ database unavailable, `504` request timeout.
 
 ### `GET /api/health`
 
-```bash
-curl http://localhost:8000/api/health
-```
-
 ```json
 {
   "status": "ok",
   "service": "Phishing Hunter API",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "database": "connected",
   "timestamp": "2026-12-17T14:32:10.501711Z"
 }
@@ -335,71 +394,92 @@ and `"database": "disconnected"`.
 Request:
 
 ```json
-{ "url": "http://8.8.8.8/login" }
+{ "url": "https://paypa1.com/" }
 ```
 
 ```bash
 curl -X POST http://localhost:8000/api/scan \
   -H "Content-Type: application/json" \
-  -d '{"url":"http://8.8.8.8/login"}'
+  -d '{"url":"https://paypa1.com/"}'
 ```
 
-Response (`201 Created`, abbreviated findings/features for readability):
+Response (`201 Created`, abbreviated features for readability):
 
 ```json
 {
   "scan_id": 1,
-  "submitted_url": "http://8.8.8.8/login",
-  "normalized_url": "http://8.8.8.8/login",
-  "hostname": "8.8.8.8",
-  "registered_domain": "8.8.8.8",
+  "submitted_url": "https://paypa1.com/",
+  "normalized_url": "https://paypa1.com/",
+  "hostname": "paypa1.com",
+  "submitted_hostname": "paypa1.com",
+  "unicode_hostname": "paypa1.com",
+  "effective_tld": "com",
+  "registered_domain": "paypa1.com",
   "risk_score": 35,
   "risk_level": "medium",
   "risk_label": "Medium Risk",
   "scan_status": "completed",
   "findings": [
     {
-      "code": "ip_address_hostname",
-      "name": "IP address used as hostname",
-      "description": "The host is the public IP address 8.8.8.8 instead of a domain name. ...",
+      "code": "typosquatting_domain",
+      "name": "Typosquatting look-alike domain",
+      "description": "The registered domain 'paypa1.com' has the label 'paypa1', which is close to the protected brand PayPal ('paypal', official domain paypal.com) by number substitution. The similarity value 83% measures text similarity only; it is not a probability that the site is phishing.",
       "severity": "high",
-      "contribution": 20
+      "contribution": 35,
+      "category": "typosquatting",
+      "detection_method": "number_substitution",
+      "evidence": {
+        "observed_label": "paypa1",
+        "matched_alias": "paypal",
+        "registered_domain": "paypa1.com",
+        "variant_details": { "observed": "paypa1", "folded": "paypal" },
+        "similarity": 0.833
+      },
+      "matched_brand": "paypal",
+      "matched_brand_name": "PayPal",
+      "expected_domain": "paypal.com",
+      "observed_domain": "paypa1.com",
+      "similarity": 0.833,
+      "confidence": "high"
     },
     {
-      "code": "unencrypted_scheme",
-      "name": "Unencrypted HTTP scheme",
-      "description": "The URL uses HTTP, so data sent to the site is not encrypted in transit. ...",
-      "severity": "medium",
-      "contribution": 10
-    },
-    {
-      "code": "suspicious_url_keywords",
-      "name": "Suspicious URL keywords",
-      "description": "The URL contains 1 common lure term(s): 'login'. ...",
-      "severity": "low",
-      "contribution": 5
+      "code": "https_enabled",
+      "name": "HTTPS enabled",
+      "description": "The URL uses HTTPS. Encryption protects data in transit, but HTTPS alone does not mean the website is legitimate or safe.",
+      "severity": "info",
+      "contribution": 0
     }
   ],
-  "explanation": "Preliminary risk score 35/100 (Medium Risk). Points came from these URL indicators: IP address used as hostname (+20), Unencrypted HTTP scheme (+10), Suspicious URL keywords (+5). Each indicator family is counted once. ... This is not a confirmed phishing verdict.",
+  "explanation": "Preliminary risk score 35/100 (Medium Risk). Points came from these offline indicators: Typosquatting look-alike domain (+35). Each indicator family is counted once. This is an offline assessment of URL and domain text only: the URL was not visited, no page content was downloaded, and no reputation feed was checked. A similarity score is not a probability of phishing, and a suspicious domain is not a confirmed phishing website. HTTPS alone does not make a site legitimate. This is not a confirmed phishing verdict.",
   "features": {
-    "hostname": "8.8.8.8",
-    "registered_domain": "8.8.8.8",
-    "url_length": 20,
+    "hostname": "paypa1.com",
+    "submitted_hostname": "paypa1.com",
+    "unicode_hostname": "paypa1.com",
+    "registered_domain": "paypa1.com",
+    "effective_tld": "com",
+    "subdomains": [],
+    "is_private_suffix": false,
+    "is_idn": false,
+    "url_length": 21,
     "subdomain_count": 0,
-    "uses_https": false,
-    "is_ip_address": true,
+    "uses_https": true,
+    "is_ip_address": false,
     "suspicious_characters": [],
     "percent_encoding_count": 0,
     "has_double_encoding": false,
-    "suspicious_keywords": ["login"],
+    "suspicious_keywords": [],
     "port": null,
     "unusual_port": false,
     "excessive_subdomain_depth": false
   },
-  "disclaimer": "Phase 1 preliminary heuristic score. It is not a confirmed phishing verdict. The URL was analyzed offline and was not visited. HTTPS alone does not mean a website is legitimate.",
+  "disclaimer": "Offline heuristic score. It is not a confirmed phishing verdict. The URL was analyzed offline and was not visited. HTTPS alone does not mean a website is legitimate. A similarity score is not a probability of phishing.",
   "created_at": "2026-12-17T14:32:10.593260Z"
 }
 ```
+
+Phase 1 findings remain compact: fields that are `None` are omitted from JSON,
+so older findings keep exactly `code`, `name`, `description`, `severity`, and
+`contribution`.
 
 URL rules:
 
@@ -410,6 +490,9 @@ URL rules:
 - Localhost, internal hostnames, and non-public IP addresses are rejected,
   including decimal, hexadecimal, octal, shortened, IPv6, and IPv4-mapped
   forms.
+- Internationalized hostnames are converted to ASCII/Punycode for analysis. The
+  submitted hostname spelling is kept in `submitted_hostname`, and a safe Unicode
+  display form is kept in `unicode_hostname`.
 - Normalization lowercases the scheme and host, removes the fragment and
   default port, and adds `/` when the path is empty.
 - The URL field allows up to 2,048 characters; the request body is limited by
@@ -425,78 +508,171 @@ Query parameters:
 | `page_size` | integer | `10` | `1–100` |
 | `q` | string | none | Up to 200 characters; case-insensitive filter on submitted URL, normalized URL, and hostname. `%` and `_` are literal characters. |
 
-Results are ordered newest first (`created_at DESC, id DESC`).
-
-```bash
-curl "http://localhost:8000/api/scans?page=1&page_size=10&q=example"
-```
-
-```json
-{
-  "items": [
-    {
-      "scan_id": 1,
-      "submitted_url": "http://8.8.8.8/login",
-      "normalized_url": "http://8.8.8.8/login",
-      "hostname": "8.8.8.8",
-      "risk_score": 35,
-      "risk_level": "medium",
-      "risk_label": "Medium Risk",
-      "scan_status": "completed",
-      "finding_count": 3,
-      "risk_finding_count": 3,
-      "findings": [],
-      "created_at": "2026-12-17T14:32:10.593260Z"
-    }
-  ],
-  "total": 1,
-  "page": 1,
-  "page_size": 10,
-  "total_pages": 1,
-  "query": "example"
-}
-```
-
-`findings` in each item contains the same finding objects returned by
-`POST /api/scan`.
+Results are ordered newest first (`created_at DESC, id DESC`). Each item keeps
+the Phase 1 shape, including `finding_count`, `risk_finding_count`, and
+`findings`. Extended finding fields appear inside `findings` when present.
 
 ### `GET /api/scans/{scan_id}`
 
-Returns the same full shape as `POST /api/scan`. Display-only `features` are
-recomputed offline from the stored normalized URL; stored score, level, and
-findings remain authoritative.
-
-```bash
-curl http://localhost:8000/api/scans/1
-```
+Returns the same full shape as `POST /api/scan`. Display-only `features` and
+identity fields are recomputed offline from the stored URL, preferring the
+submitted URL so the original hostname spelling is preserved. Stored score,
+level, and findings remain authoritative. Historical Phase 1 records are read
+without migration; they are not retroactively re-scored.
 
 Missing IDs return `404` with code `scan_not_found`.
 
 ### `GET /api/stats`
 
-```bash
-curl http://localhost:8000/api/stats
-```
-
-```json
-{
-  "total_scans": 4,
-  "safe_urls": 1,
-  "suspicious_urls": 1,
-  "high_risk_urls": 2,
-  "risk_distribution": { "low": 1, "medium": 1, "high": 1, "critical": 1 },
-  "average_risk_score": 50.0,
-  "last_scan_at": "2026-12-17T14:32:10.593260Z"
-}
-```
-
-Definitions: `safe_urls` = low risk, `suspicious_urls` = medium risk,
+Unchanged from Phase 1. `safe_urls` = low risk, `suspicious_urls` = medium risk,
 `high_risk_urls` = high + critical. With no records, counts are zero,
 `average_risk_score` is `0.0`, and `last_scan_at` is `null`.
 
-## Analysis engine
+## Detection methodology
 
-The Phase 1 analyzer is deterministic and offline. It inspects URL text only.
+All detection is deterministic and offline. The analyzer reads URL and hostname
+text only.
+
+### 1. Public Suffix List parsing
+
+`app.detectors.domain_utils` uses `tldextract.TLDExtract` with:
+
+- `suffix_list_urls=()` — no remote suffix list is fetched;
+- `fallback_to_snapshot=True` — the snapshot bundled with the pinned package is
+  used;
+- `cache_dir=None` — no cache file is read or written;
+- `include_psl_private_domains=True` — hosted platforms are split at their
+  platform boundary (for example `foo.blogspot.com` is the registered domain,
+  with suffix `blogspot.com`, and `user.github.io` has suffix `github.io`).
+
+For a host such as `a.b.example.co.uk`, the parser returns effective TLD
+`co.uk`, registered domain `example.co.uk`, and subdomains `["a", "b"]`.
+Domains stay ASCII/Punycode for matching. If a suffix is not in the bundled
+snapshot, the parser falls back to the last two labels and records the last
+label as the effective TLD; this fallback is a documented limitation.
+
+`subdomain_count` is the number of PSL subdomain labels and is zero for IP
+hosts. The Phase 1 subdomain-depth rule uses this count.
+
+### 2. Brand catalog
+
+`backend/app/detectors/data/brand_catalog.json` is the single source of
+protected brands. It starts with a small, curated set: PayPal, Apple, Google,
+Microsoft, Amazon, Meta (Facebook, Instagram, WhatsApp), Netflix, GitHub,
+Dropbox, LinkedIn, Discord, Spotify, Telegram, and DHL.
+
+Each entry contains:
+
+- `id` and `display_name`;
+- `official_domains` — one provenance object per official registered domain,
+  with `domain`, `source_url`, `source_reference`, and `verified_on`;
+- `aliases` — recognized brand tokens used for matching;
+- `allowed_subdomains` — optional known official subdomains;
+- brand-level `source_reference` and `source_url` — brand identity only;
+- `catalog_version` — matching the top-level catalog version.
+
+The loader validates entries at startup. Official domains must be registrable
+domains according to the bundled PSL (not subdomains, public suffixes, or
+wildcards). Every domain needs its own first-party provenance. Provenance URLs
+must be absolute HTTPS URLs, hosted on one of the brand's official domains, not
+reused for another domain, and supplied with a reference and a `verified_on`
+date. Allowed subdomains must sit below an official domain. Duplicate ids,
+domains, and aliases are rejected. Invalid catalog data raises a clear
+`BrandCatalogError`. The official-brand finding includes the matching domain's
+provenance in its evidence.
+
+If the PSL registered domain is in a brand's `official_domains`, the scan gets
+the informational `protected_brand_domain` finding with **0 points** and the
+brand-impersonation detectors do not run. This prevents flagging a brand-owned
+domain merely because it contains the brand name.
+
+### 3. Typosquatting
+
+`detect_typosquatting` compares the PSL registered-domain label (not the full
+URL, path, or query) with catalog aliases of length at least 5. It detects:
+
+| Method | Example |
+| --- | --- |
+| `character_insertion` | `paypael.com` → `paypal` |
+| `character_deletion` | `paypa.com` → `paypal` |
+| `character_substitution` | `paypar.com` → `paypal` |
+| `transposition` | `paypla.com` → `paypal` |
+| `repeated_characters` | `payypal.com` → `paypal` |
+| `hyphen_insertion` | `pay-pal.com` → `paypal` |
+| `number_substitution` | `paypa1.com` → `paypal`, `g00gle.com` → `google` |
+| `ascii_lookalike` | `rnicrosoft.com` → `microsoft`, `paypaI.com` → `paypal` |
+
+False-positive controls:
+
+- Short aliases (fewer than 5 characters) are not fuzzy-matched.
+- Single-edit fuzzy matching requires an alias of at least 6 characters.
+- Common-word collisions (`ample`, `cloud`, `discard`, `goggle`, `googly`,
+  `papal`) and simple plural forms (`<alias>s`) are skipped.
+- Only one edit is accepted for insertion/deletion/substitution/transposition.
+- An exact brand label on a domain not listed as official gets the separate
+  `brand_on_unofficial_domain` finding, with medium confidence, because the
+  catalog may not list every official regional domain.
+
+Similarity is `1 − Levenshtein distance / max(label length, alias length)`,
+bounded to 0–1. It is displayed as a percentage but is **not** a probability of
+phishing.
+
+### 4. Unicode homographs and IDN
+
+`detect_homograph` decodes Punycode labels, folds NFKC and a curated map of
+Cyrillic, Greek, and uncommon Latin look-alike characters into a Latin-like
+skeleton, and compares skeleton tokens with brand aliases. It reports:
+
+- `homograph_brand_impersonation` (+60, critical) when a Unicode label's
+  skeleton matches a protected brand. Evidence includes the safe Unicode label,
+  skeleton, scripts, Punycode labels, and confusable characters.
+- `mixed_script_hostname` (+30, high) when a label mixes Latin with another
+  script, or mixes unrelated non-CJK scripts, without a brand match.
+- `internationalized_domain` (+0, informational) for Punycode or Unicode
+  hostnames that show neither brand confusion nor mixed scripts. Legitimate
+  internationalized domains such as `пример.рф` or `bücher.example` are normal
+  and are not called malicious.
+
+The original submitted hostname, the ASCII/Punycode hostname, and a safe Unicode
+display form (NFC; control, format, and bidi characters escaped as `\uXXXX`) are
+returned separately. HTML escaping is applied again in the frontend.
+
+### 5. Combosquatting
+
+`detect_combosquatting` checks the PSL registered-domain label for a brand alias
+combined with a misleading lure term, with or without separators. Examples:
+`paypal-login.com`, `paypal-security.com`, `paypal-verify.com`,
+`paypal-account.com`, `paypal-support.com`, `paypalverify.com`,
+`secure-paypal.com`.
+
+Lure terms are a fixed list including `login`, `signin`, `verify`,
+`verification`, `account`, `support`, `secure`, `security`, `update`, `billing`,
+`payment`, `wallet`, `recover`, `unlock`, `confirm`, `authenticate`, `password`,
+`alert`, `official`, `help`, `portal`, `customer`, `care`, and `service`.
+Brand-owned domains are never flagged as combosquatting.
+
+### 6. Deceptive subdomains
+
+`detect_deceptive_subdomain` splits subdomain labels on `.`, `-`, and `_` and
+looks for exact catalog brand aliases when the PSL registered domain belongs to
+another organization. Example: `paypal.example-attacker.com` has registered
+domain `example-attacker.com`, so it is flagged; `login.paypal.com` is not
+because `paypal.com` is an official brand domain. Brand words in a path or query
+string are never treated as domain impersonation.
+
+### 7. One primary domain finding
+
+The orchestrator runs all domain detectors and keeps at most **one**
+positive-point domain finding per scan. It chooses by contribution, then
+similarity, then fixed priority, then brand/domain for determinism. For example,
+`раураl-login.com` triggers both a homograph candidate and a combosquatting
+candidate; only the +60 homograph finding is scored. Informational findings
+(official brand domain, benign IDN) add zero points and do not prevent the
+primary finding.
+
+## Risk scoring
+
+Phase 1 URL rules are preserved:
 
 | Feature / rule | Finding code | Points | Severity |
 | --- | --- | --- | --- |
@@ -504,7 +680,7 @@ The Phase 1 analyzer is deterministic and offline. It inspects URL text only.
 | HTTP used | `unencrypted_scheme` | +10 | medium |
 | Public IP address as host | `ip_address_hostname` | +20 | high |
 | URL length > 75 / > 120 / > 200 | `url_length` | +5 / +10 / +20 | low / medium / high |
-| 3 or more subdomains | `excessive_subdomain_depth` | +10 | medium |
+| 3 or more PSL subdomains | `excessive_subdomain_depth` | +10 | medium |
 | Explicit non-default port | `unusual_port` | +10 | medium |
 | Suspicious characters (1–2 / 3+) | `suspicious_url_characters` | +5 / +10 | low / medium |
 | Double URL encoding (`%25xx`) | `double_url_encoding` | +15 | high |
@@ -512,9 +688,21 @@ The Phase 1 analyzer is deterministic and offline. It inspects URL text only.
 | 4+ percent escapes | `heavy_url_encoding` | +5 | low |
 | Lure keywords (1 / 2 / 3+) | `suspicious_url_keywords` | +5 / +10 / +15 | low / medium / high |
 
-Only the highest applicable tier is used for each family. For example, a
-140-character URL adds +10 once, not +10 and +5. All points are summed and
-capped at 100.
+Phase 2A domain intelligence adds one positive-point family at most:
+
+| Domain finding | Finding code | Points | Severity |
+| --- | --- | --- | --- |
+| Unicode homograph brand label | `homograph_brand_impersonation` | +60 | critical |
+| Typosquatting label | `typosquatting_domain` | +35 | high |
+| Brand name on an unofficial domain | `brand_on_unofficial_domain` | +35 | high |
+| Combosquatting label | `combosquatting_domain` | +35 | high |
+| Deceptive brand subdomain | `deceptive_subdomain` | +30 | high |
+| Mixed-script hostname without a brand | `mixed_script_hostname` | +30 | high |
+| Official brand domain | `protected_brand_domain` | +0 (informational) | info |
+| Benign internationalized domain | `internationalized_domain` | +0 (informational) | info |
+
+Only the highest applicable tier is used for each Phase 1 family. All points
+are summed and capped at 100. The bands are unchanged:
 
 | Score | Level | Label |
 | --- | --- | --- |
@@ -523,28 +711,91 @@ capped at 100.
 | 60–79 | `high` | High Risk |
 | 80–100 | `critical` | Critical Risk |
 
-Important interpretation notes:
+Interpretation notes:
 
-- **HTTPS is not a verdict.** The analyzer adds no risk points for HTTPS and
-  explicitly states that a site can use HTTPS and still be malicious.
+- **HTTPS is not a verdict.** HTTPS adds no risk points and the response says it
+  does not prove legitimacy.
 - **Keywords are weak signals.** Generic words such as "login" and "verify"
   appear on legitimate sites.
-- **Registered domain is approximate.** The analyzer uses the last two labels
-  plus a bundled list of common multi-label public suffixes such as `co.uk`
-  and `com.au`. It does not use the full Public Suffix List. Private suffixes
-  such as `blogspot.com` and unlisted public suffixes can be misclassified.
-- **Brand names are not checked.** Phase 1 does not detect brand
-  impersonation or advanced look-alike domains. The keyword list has no brand
-  names.
-- **No page content is inspected.** There is no DOM, screenshot, form,
-  JavaScript, certificate, WHOIS, DNS, or reputation analysis.
+- **Similarity is not probability.** A similarity value of 83% means the text
+  is close to a brand alias; it says nothing about the chance that the site is
+  phishing.
+- **A suspicious domain is not confirmed phishing.** Scores are triage signals.
+- **Indicator severity is not the overall risk band.** Finding severity describes
+  one indicator. The risk band describes the summed scan score. For example,
+  the homograph finding for `раураl.com` is `critical` and adds 60 points; the
+  score of 60 is in the High risk band (60–79). The dashboard calls the
+  per-finding label **Indicator severity**.
+- **Stored scores stay stable.** Historical scans keep their stored findings and
+  score even after new detectors are added.
 
-## Security limitations
+## Brand catalog maintenance
 
-Phase 1 is defensive and offline by design:
+File: `backend/app/detectors/data/brand_catalog.json`
 
-- It never visits or downloads the submitted URL, never runs website scripts,
-  never submits forms, and never sends credentials.
+To add or change a brand:
+
+1. Confirm the brand owns each domain through a first-party page hosted on that
+   domain, or another specific first-party page, and a registrar/RDAP ownership
+   check when needed. Do not guess or invent official domains, URLs, or
+   ownership claims. If ownership cannot be verified, remove the domain from
+   the allowlist.
+2. Add or edit an entry with `id`, `display_name`, `official_domains` (a list of
+   provenance objects: registered domain only, ASCII/Punycode, `source_url`,
+   `source_reference`, `verified_on`), `aliases` (lowercase, 3–63 characters,
+   `a-z`, `0-9`, `-`), optional `allowed_subdomains` (full hostnames below an
+   official domain), brand-level `source_reference`, `source_url` (HTTPS), and
+   `catalog_version`. Each domain's `source_url` must be an absolute HTTPS URL
+   hosted on one of that brand's official domains and must not be reused for
+   another domain.
+3. Increment `catalog_version` (for example `2026.12.3`) and update `updated`.
+   Every entry's `catalog_version` must match the top-level value.
+4. Keep aliases distinctive. Avoid generic words that are likely to create false
+   positives; short aliases are excluded from fuzzy matching automatically.
+5. Keep the catalog small and accurate. Prefer adding an official regional
+   domain to an existing entry over adding a broad alias.
+6. Run the backend tests. The loader rejects missing or malformed provenance,
+   reused provenance URLs, duplicate ids, aliases, or domains, non-HTTPS
+   sources, Unicode/Punycode-mismatched official domains, and allowed subdomains
+   that are not below an official domain.
+
+Do not remove a brand entry just to silence a false positive without reviewing
+whether the domain is actually brand-owned. Record the reason in the commit
+message.
+
+## Frontend integration
+
+The dark navy SOC dashboard design is preserved. Scan results add a **Domain
+intelligence** section with a card per domain-related finding showing:
+
+- protected brand detected;
+- official domain;
+- observed domain;
+- similarity percentage (or `—` when not applicable);
+- detection category;
+- detection method;
+- indicator severity (one finding, distinct from the overall risk band);
+- evidence key/value list;
+- explanation text and point contribution.
+
+The result meta also shows the submitted hostname, safe Unicode hostname, and
+PSL-based registered domain. All dynamic values, including evidence keys,
+values, nested objects, and matching brand fields, pass through `escapeHtml`
+before insertion. Domains and URLs are rendered as text, never as clickable
+links. Missing or older Phase 1 fields render as dashes or an honest empty
+state. The Threat Intelligence view still contains no fake feeds or statistics;
+the brand and look-alike checks are marked as available offline in the URL
+Scanner.
+
+## Security and limitations
+
+Phishing Hunter remains defensive and offline:
+
+- It never visits or downloads the submitted URL, never resolves DNS, never
+  runs website scripts, never submits forms, and never sends credentials.
+- It contacts no external domain or feed. The PSL snapshot and brand catalog are
+  bundled local files. `tldextract` is configured with no suffix-list URLs and
+  no cache directory.
 - Target validation blocks localhost, internal names, and non-public IP targets
   before analysis. DNS is not resolved, so DNS rebinding is not evaluated; this
   is safe only because nothing is fetched.
@@ -556,11 +807,36 @@ Phase 1 is defensive and offline by design:
   authenticated proxy before exposing it beyond localhost.
 - SQLite is single-node and single-writer. It is suitable for this local MVP,
   not for horizontally scaled production use.
-- The heuristic can produce false positives and false negatives. It is a
-  triage aid, not proof.
-- Phase 2 inspection requires a real sandbox: an isolated worker network, no
-  access to internal services or metadata endpoints, time and memory limits,
-  and address checks at connection time.
+
+False-positive and false-negative considerations:
+
+- **Typosquatting is probabilistic text matching.** A one-edit label can be an
+  unrelated legitimate word or brand. Common-word collision controls reduce this
+  risk but cannot remove it. Short domains are deliberately skipped for fuzzy
+  matching.
+- **The catalog is not exhaustive.** A real official regional domain missing
+  from the catalog can appear as an unofficial brand domain or a look-alike.
+  Update the catalog with verified domains. Conversely, an unlisted brand is not
+  protected by name matching.
+- **Exact brand strings can be legitimate.** A company or product may share a
+  word with a protected brand; `brand_on_unofficial_domain` uses medium
+  confidence and is not a verdict.
+- **IDN is not malicious by default.** Legitimate internationalized domains
+  produce only an informational finding. Mixed-script and confusable labels are
+  suspicious signals, not proof.
+- **Combosquatting words are common on real sites.** A non-brand domain with
+  "login" or "support" is not flagged unless it also contains a protected brand
+  alias; brand-owned domains are exempt.
+- **Private PSL suffixes change the boundary.** On hosted platforms the
+  registered domain is the platform subdomain (for example `user.github.io`),
+  so DNS parentage and PSL registration differ by design. The catalog does not
+  list every hosting platform.
+- **Unknown TLDs fall back to the last two labels.** A suffix missing from the
+  bundled snapshot is handled approximately; update `tldextract` to refresh the
+  snapshot.
+- **No page content or reputation is inspected.** There is no DOM, screenshot,
+  form, JavaScript, certificate, WHOIS, DNS, or reputation analysis. A low score
+  and no findings do not prove a site is safe.
 
 ## Testing
 
@@ -572,14 +848,27 @@ cd backend
 ../.venv/bin/python -m pytest
 ```
 
-Latest locally reported result before the hardening update: **115 passed**. The added slow-body timeout regression test must pass in CI before this branch is considered validated.
+**Latest executed result: 274 passed.**
 
-Coverage includes: health and degraded health, valid scan submission, invalid
-URL rejection, unsupported scheme rejection, private IP and internal target
-rejection (including obfuscated IPv4 literals), risk scoring boundaries,
-length/encoding/keyword tiering, registered-domain approximation, persistence,
-scan history pagination and search, scan detail and missing IDs, statistics,
-CORS, request body limit, request timeout, and the unified error shape.
+Coverage includes: health and degraded health; valid scan submission; invalid
+URL, unsupported scheme, private IP, internal target, and obfuscated IPv4
+literal rejection; request body limit; request timeout including slow body
+reads; CORS; unified error shape; Phase 1 URL feature rules and risk boundaries;
+PSL parsing for `co.uk`, `com.au`, `co.jp`, private suffixes (`blogspot.com`,
+`github.io`), public-suffix-only hosts, IP hosts, and unknown-suffix fallback;
+IDNA/Punycode decoding and safe Unicode escaping; catalog version and
+per-domain provenance validation, missing/malformed provenance, reused or
+cross-domain source URLs, duplicate domains, and invalid-entry rejection; typosquatting insertion, deletion,
+substitution, transposition, repeated characters, hyphen insertion, number
+substitution, and ASCII look-alikes; legitimate official brand domains; similar
+unrelated domains and short-domain controls; Unicode homographs, raw Unicode
+and Punycode submissions, mixed-script hostnames, legitimate IDN domains, and
+Punycode evidence; combosquatting patterns and brand-owned exemptions; deceptive
+subdomains with PSL boundaries and path/query false-positive controls; single
+primary domain finding and no double counting; score integration and band
+boundaries; old Phase 1 record readability and stored-score preservation; old
+and new finding serialization; safe defaults; and offline execution with socket
+and URL-open calls blocked.
 
 Frontend tests use the Node test runner with jsdom and run the real
 `frontend/index.html` and `frontend/js/app.js` controller against a fake API
@@ -591,55 +880,63 @@ npm install
 npm test
 ```
 
-Latest locally reported result before the hardening update: **30 passed**.
+**Latest executed result: 38 passed.**
 
-Coverage includes: dashboard rendering with zero and real data, URL submission,
-empty-input validation, loading state during a pending request, API error
-handling and recovery, result rendering, HTML-escaping against injection,
-every sidebar navigation item, scanner card movement, history pagination,
-search and clearing, inspect flow, health failure state, settings persistence,
-findings aggregation, and API client requests, errors, and timeouts.
+Coverage includes: dashboard rendering with zero and real data; URL submission;
+empty-input validation; loading state; API error handling and recovery; result
+rendering; domain intelligence cards with brand, domains, similarity, category,
+method, indicator severity versus overall risk band, and evidence; honest
+empty state for old payloads; HTML
+escaping of hostile domain-intelligence values and nested evidence; every
+sidebar navigation item; scanner card movement; history pagination; search and
+clearing; inspect flow; health failure state; settings persistence; findings
+aggregation; and API client requests, errors, and timeouts.
 
-The Docker Compose file has been parsed and validated against the official
-Compose Specification JSON schema. The backend port is bound to host loopback
-by default; the frontend remains reachable at `http://localhost:8081`. Both services define health checks, and
-SQLite is backed by a named volume. Building and starting the images requires
-Docker Desktop, which is not available in every development environment.
+Docker Compose configuration is unchanged in Phase 2A except that the backend
+image installs the pinned `tldextract` dependency. Compose and nginx
+configuration were validated statically in Phase 1. Building and starting the
+images requires Docker Desktop, which is not available in every development
+environment.
 
 ## Known limitations
 
-- No advanced look-alike domain detection (homoglyphs, typosquatting,
-  combosquatting) in Phase 1.
-- No brand impersonation detection.
 - No live website inspection, DNS checks, WHOIS, TLS, screenshot, or page
   content analysis.
 - No threat intelligence feeds; the Threat Intelligence view is a clearly
-  labeled roadmap.
-- Registered-domain approximation is not a Public Suffix List implementation.
+  labeled roadmap with no fake data.
+- Brand coverage is a small curated catalog, not a complete trademark database.
+- The confusables map is a curated subset for brand-defence checks, not a full
+  Unicode UTS #39 table. Mixed-script/confusable detection can miss rare
+  characters and can flag unusual multilingual labels.
+- Typosquatting only checks single-edit and specific variant patterns for
+  aliases of sufficient length. It does not use phonetic or keyboard-distance
+  scoring.
+- `tldextract` uses its bundled snapshot; newly delegated suffixes are not known
+  until the pinned package is updated.
 - No authentication or per-user history.
 - SQLite only.
 - The dashboard has no build-time bundling or offline service worker.
-- The backend Docker command disables Uvicorn access logs; use application
-  logs for errors.
+- The backend Docker command disables Uvicorn access logs; use application logs
+  for errors.
 
 ## Roadmap
 
-**Phase 2 — Brand and look-alike intelligence**
+**Phase 2A — Offline domain intelligence (complete on this branch)**
 
-- Brand catalog and protected-domain matching.
-- Look-alike domain detection: homoglyphs, punycode/IDNA abuse, typosquatting,
-  combosquatting, deceptive subdomains.
+- Bundled Public Suffix List parsing with private suffix support.
+- Curated brand-domain catalog with provenance and validation.
+- Typosquatting, Unicode homograph/IDN, combosquatting, and deceptive-subdomain
+  detectors with explainable findings.
+- Backward-compatible API, storage, and dashboard integration.
+
+**Later phases**
+
 - Isolated website inspection worker with no access to internal networks,
   resource limits, and controlled egress.
 - Asynchronous scan status and richer scan records.
 - Optional reputation provider adapters with source attribution and caching.
 - Authentication, API keys, rate limiting, and PostgreSQL support.
-
-**Phase 3 — Operations and collaboration**
-
 - Alerting, case management, exports, and team workflows.
-- Feed ingestion and scheduled re-scoring.
-- Metrics, audit logs, and deployment hardening for multi-instance hosting.
 
 ## License
 

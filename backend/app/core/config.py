@@ -94,7 +94,7 @@ def get_settings() -> Settings:
 
     return Settings(
         app_name="Phishing Hunter API",
-        app_version="0.1.0",
+        app_version="0.2.0",
         api_prefix="/api",
         database_url=database_url,
         cors_origins=_parse_cors_origins(os.getenv("CORS_ORIGINS")),

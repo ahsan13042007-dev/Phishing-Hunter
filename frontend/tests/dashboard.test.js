@@ -210,9 +210,10 @@ test("every sidebar item switches to a real view and the scanner card moves with
   click(nav("threat-intel"));
   assert.equal(activeView(), "threat-intel");
   assert.equal(document.getElementById("pageTitle").textContent, "Threat Intelligence");
-  assert.match(document.getElementById("view-threat-intel").textContent, /Threat intelligence is not part of Phase 1/);
-  assert.match(document.getElementById("view-threat-intel").textContent, /Phase 2 preview/);
+  assert.match(document.getElementById("view-threat-intel").textContent, /Threat intelligence feeds are not active/);
+  assert.match(document.getElementById("view-threat-intel").textContent, /Later phase preview/);
   assert.match(document.getElementById("view-threat-intel").textContent, /Brand impersonation detection/);
+  assert.match(document.getElementById("view-threat-intel").textContent, /Available · Phase 2A/);
 
   click(nav("history"));
   await waitFor(() => document.querySelectorAll("#historyBody [data-inspect-scan]").length === 2);
@@ -242,7 +243,7 @@ test("every sidebar item switches to a real view and the scanner card moves with
   assert.equal(activeView(), "settings");
   assert.equal(document.getElementById("pageTitle").textContent, "Settings");
   assert.equal(document.getElementById("settingsApiBase").textContent, "http://localhost:8000/api");
-  assert.equal(document.getElementById("settingsVersion").textContent, "v0.1.0");
+  assert.equal(document.getElementById("settingsVersion").textContent, "v0.2.0");
   assert.match(document.getElementById("view-settings").textContent, /no user accounts or server-side profiles/i);
 
   click(nav("overview"));
@@ -391,4 +392,75 @@ test("settings preferences are saved in storage and reset to defaults", async ()
   assert.equal(pageSize.value, "10");
   assert.equal(motion.checked, false);
   assert.equal(document.body.classList.contains("reduce-motion"), false);
+});
+
+test("a scan with a domain finding renders the domain-intelligence card in the scanner", async () => {
+  const domainResult = sampleResult({
+    scan_id: 77,
+    submitted_url: "https://paypa1.com/",
+    normalized_url: "https://paypa1.com/",
+    hostname: "paypa1.com",
+    registered_domain: "paypa1.com",
+    risk_score: 35,
+    risk_level: "medium",
+    risk_label: "Medium Risk",
+    findings: [
+      {
+        code: "typosquatting_domain",
+        name: "Typosquatting look-alike domain",
+        description: "The registered domain is close to the protected brand PayPal.",
+        severity: "high",
+        contribution: 35,
+        category: "typosquatting",
+        detection_method: "number_substitution",
+        evidence: { observed_label: "paypa1", matched_alias: "paypal" },
+        matched_brand: "paypal",
+        matched_brand_name: "PayPal",
+        expected_domain: "paypal.com",
+        observed_domain: "paypa1.com",
+        similarity: 0.833,
+        confidence: "high",
+      },
+    ],
+  });
+  const api = createFakeApi({ scan: () => domainResult });
+  const { document } = await mountApp({ apiClient: api });
+
+  submitForm(document, "https://paypa1.com/");
+  await waitFor(() => !document.getElementById("scanResult").hidden);
+
+  const result = document.getElementById("scanResult");
+  const text = result.textContent;
+  assert.match(text, /Domain intelligence/);
+  assert.match(text, /Protected brand detected/);
+  assert.match(text, /PayPal/);
+  assert.match(text, /Official domain/);
+  assert.match(text, /paypal\.com/);
+  assert.match(text, /Observed domain/);
+  assert.match(text, /paypa1\.com/);
+  assert.match(text, /Similarity/);
+  assert.match(text, /83%/);
+  assert.match(text, /Detection category/);
+  assert.match(text, /typosquatting/);
+  assert.match(text, /Detection method/);
+  assert.match(text, /number substitution/);
+  assert.match(text, /Indicator severity/);
+  assert.match(text, /high/);
+  assert.equal(result.querySelectorAll(".domain-card").length, 1);
+  assert.ok(result.querySelectorAll(".evidence-list dt").length >= 2);
+  assert.equal(result.querySelectorAll("a[href]").length, 0);
+});
+
+test("an older result payload without domain findings still renders safely", async () => {
+  const legacy = safeScan({ scan_id: 78 });
+  const api = createFakeApi({ scan: () => legacy });
+  const { document } = await mountApp({ apiClient: api });
+
+  submitForm(document, "https://example.com/");
+  await waitFor(() => !document.getElementById("scanResult").hidden);
+
+  const result = document.getElementById("scanResult");
+  assert.match(result.textContent, /No protected-brand or look-alike domain indicators were detected/);
+  assert.equal(result.querySelectorAll(".domain-card").length, 0);
+  assert.match(result.textContent, /Low Risk/);
 });
