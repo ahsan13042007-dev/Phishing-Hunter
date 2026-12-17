@@ -1,0 +1,13 @@
+{
+  "name": "phishing-hunter-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Static dashboard for Phishing Hunter Phase 1. Uses plain HTML, CSS, and JavaScript.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}

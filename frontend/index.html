@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Phishing Hunter is a defensive security dashboard for preliminary, offline URL analysis.">
+  <meta name="theme-color" content="#060d1a">
+  <title>Overview · Phishing Hunter</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
+
+  <div class="app-shell" id="app">
+    <div class="sidebar-overlay" id="sidebarOverlay" hidden></div>
+
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <rect width="40" height="40" rx="11" fill="url(#brandGradient)"/>
+            <path d="M20 8.5 29.5 12v7.1c0 6.1-3.9 10.2-9.5 12.4-5.6-2.2-9.5-6.3-9.5-12.4V12L20 8.5Z" stroke="#dbeafe" stroke-width="1.7" stroke-linejoin="round"/>
+            <circle cx="20" cy="19" r="4.4" stroke="#7dd3fc" stroke-width="1.7"/>
+            <path d="m23.3 22.3 3.6 3.6" stroke="#7dd3fc" stroke-width="1.9" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="brandGradient" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#1d4ed8"/>
+                <stop offset="1" stop-color="#0e7490"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-name">Phishing<span>Hunter</span></span>
+          <span class="brand-tagline">Defensive security</span>
+        </span>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Primary navigation">
+        <p class="nav-section-label">Workspace</p>
+        <button type="button" class="nav-item is-active" data-view="overview" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="nav-item" data-view="scanner">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/><path d="M8.5 11h5M11 8.5v5"/></svg>
+          <span>URL Scanner</span>
+        </button>
+        <button type="button" class="nav-item" data-view="threat-intel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.5 6v5.3c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V6L12 3Z"/><path d="M12 8v4.5M12 15.6v.1"/></svg>
+          <span>Threat Intelligence</span>
+          <span class="nav-badge">Phase 2</span>
+        </button>
+        <button type="button" class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+          <span>Scan History</span>
+        </button>
+        <button type="button" class="nav-item" data-view="findings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M5 12h14M5 17.5h9"/><circle cx="18.5" cy="17.5" r="1.6"/></svg>
+          <span>Findings</span>
+        </button>
+
+        <p class="nav-section-label nav-section-spaced">System</p>
+        <button type="button" class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="mode-chip"><span class="mode-dot" aria-hidden="true"></span> Phase 1 · Offline analysis</div>
+        <p><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg> Submitted URLs are never visited.</p>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div class="page-heading">
+            <p class="eyebrow" id="pageEyebrow">Security workspace</p>
+            <h1 id="pageTitle">Overview</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-pill status-checking" id="systemStatus" role="status" aria-live="polite" title="Checking backend status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="systemStatusText">Checking…</span>
+          </div>
+
+          <form class="global-search" id="globalSearchForm" role="search" autocomplete="off">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+            <label class="sr-only" for="globalSearchInput">Search scans by URL or domain</label>
+            <input id="globalSearchInput" name="q" type="search" placeholder="Search scans by URL or domain…" maxlength="200" autocomplete="off">
+            <button type="button" class="search-clear" id="searchClear" aria-label="Clear search" hidden>×</button>
+          </form>
+
+          <button type="button" class="profile" id="profileButton" aria-label="Open settings for the local analyst profile" title="Local analyst profile. Sign-in is not part of Phase 1.">
+            <span class="avatar" aria-hidden="true">SA</span>
+            <span class="profile-copy">
+              <strong>Security Analyst</strong>
+              <small>Local session</small>
+            </span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content" id="mainContent" tabindex="-1">
+        <!-- ============================= OVERVIEW ============================= -->
+        <section class="view is-active" id="view-overview" data-view="overview" aria-label="Overview">
+          <div class="stats-grid" aria-label="Scan statistics">
+            <article class="stat-card stat-total">
+              <div class="stat-top">
+                <span class="stat-label">Total URLs Scanned</span>
+                <span class="stat-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+                </span>
+              </div>
+              <strong class="stat-value" id="statTotal">0</strong>
+              <span class="stat-note">All scans saved in the local database</span>
+            </article>
+
+            <article class="stat-card stat-safe">
+              <div class="stat-top">
+                <span class="stat-label">Safe URLs</span>
+                <span class="stat-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.3L19 7"/></svg>
+                </span>
+              </div>
+              <strong class="stat-value" id="statSafe">0</strong>
+              <span class="stat-note">Low Risk · score 0–29</span>
+            </article>
+
+            <article class="stat-card stat-suspicious">
+              <div class="stat-top">
+                <span class="stat-label">Suspicious URLs</span>
+                <span class="stat-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 4.5 21 19H3L12 4.5Z"/><path d="M12 10v4.2M12 16.7v.1"/></svg>
+                </span>
+              </div>
+              <strong class="stat-value" id="statSuspicious">0</strong>
+              <span class="stat-note">Medium Risk · score 30–59</span>
+            </article>
+
+            <article class="stat-card stat-high">
+              <div class="stat-top">
+                <span class="stat-label">High Risk URLs</span>
+                <span class="stat-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.3c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V6L12 3Z"/><path d="M12 8.2v4.3M12 15.4v.1"/></svg>
+                </span>
+              </div>
+              <strong class="stat-value" id="statHigh">0</strong>
+              <span class="stat-note">High and Critical Risk · score 60–100</span>
+            </article>
+          </div>
+
+          <div class="overview-grid">
+            <div class="scanner-host" data-scanner-host="overview"></div>
+
+            <aside class="card distribution-card" aria-labelledby="distributionTitle">
+              <div class="card-head">
+                <div>
+                  <span class="section-kicker">Risk posture</span>
+                  <h2 id="distributionTitle">Risk distribution</h2>
+                </div>
+                <span class="mini-badge">From database</span>
+              </div>
+
+              <div class="distribution-total">
+                <strong id="distTotal">0</strong>
+                <span>recorded scans</span>
+              </div>
+
+              <div class="dist-list">
+                <div class="dist-row">
+                  <div class="dist-label"><span class="legend-dot dot-low" aria-hidden="true"></span>Low<span class="dist-range">0–29</span></div>
+                  <div class="dist-track" aria-hidden="true"><div class="dist-fill fill-low" id="distLowBar"></div></div>
+                  <span class="dist-count" id="distLowCount">0</span>
+                </div>
+                <div class="dist-row">
+                  <div class="dist-label"><span class="legend-dot dot-medium" aria-hidden="true"></span>Medium<span class="dist-range">30–59</span></div>
+                  <div class="dist-track" aria-hidden="true"><div class="dist-fill fill-medium" id="distMediumBar"></div></div>
+                  <span class="dist-count" id="distMediumCount">0</span>
+                </div>
+                <div class="dist-row">
+                  <div class="dist-label"><span class="legend-dot dot-high" aria-hidden="true"></span>High<span class="dist-range">60–79</span></div>
+                  <div class="dist-track" aria-hidden="true"><div class="dist-fill fill-high" id="distHighBar"></div></div>
+                  <span class="dist-count" id="distHighCount">0</span>
+                </div>
+                <div class="dist-row">
+                  <div class="dist-label"><span class="legend-dot dot-critical" aria-hidden="true"></span>Critical<span class="dist-range">80–100</span></div>
+                  <div class="dist-track" aria-hidden="true"><div class="dist-fill fill-critical" id="distCriticalBar"></div></div>
+                  <span class="dist-count" id="distCriticalCount">0</span>
+                </div>
+              </div>
+
+              <p class="card-footnote" id="distributionNote">No scans recorded yet. Statistics appear after the first analysis.</p>
+              <button type="button" class="btn btn-outline btn-sm btn-block" data-goto="history">Open scan history</button>
+            </aside>
+          </div>
+
+          <div class="activity-grid">
+            <section class="card table-card" aria-labelledby="recentScansTitle">
+              <div class="card-head card-head-padded">
+                <div>
+                  <span class="section-kicker">Latest activity</span>
+                  <h2 id="recentScansTitle">Recent scan activity</h2>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto="history">View all</button>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Time</th>
+                      <th scope="col">URL</th>
+                      <th scope="col">Risk</th>
+                      <th scope="col" class="num">Score</th>
+                      <th scope="col"><span class="sr-only">Action</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="recentScansBody">
+                    <tr><td colspan="5" class="empty-cell">Loading recent scans…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card table-card" aria-labelledby="recentFindingsTitle">
+              <div class="card-head card-head-padded">
+                <div>
+                  <span class="section-kicker">Signals</span>
+                  <h2 id="recentFindingsTitle">Recent findings</h2>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto="findings">View all</button>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Finding</th>
+                      <th scope="col">Source</th>
+                      <th scope="col">Severity</th>
+                      <th scope="col" class="num">Points</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recentFindingsBody">
+                    <tr><td colspan="4" class="empty-cell">Loading findings…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ============================= URL SCANNER ============================= -->
+        <section class="view" id="view-scanner" data-view="scanner" aria-label="URL Scanner" hidden>
+          <div class="scanner-layout">
+            <div class="scanner-main">
+              <div class="scanner-host" data-scanner-host="scanner"></div>
+            </div>
+            <aside class="scanner-aside">
+              <section class="card side-card">
+                <span class="section-kicker">How it works</span>
+                <h2>Offline checks in this phase</h2>
+                <ul class="check-list">
+                  <li><span class="check-icon" aria-hidden="true">1</span><div><strong>Input validation</strong><p>Only public http:// and https:// URLs pass. Local, private, and internal targets are blocked.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">2</span><div><strong>Feature extraction</strong><p>The analyzer reads URL structure only: hostname, domain, length, subdomains, port, encoding, characters, and lure keywords.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">3</span><div><strong>Explainable scoring</strong><p>Each finding shows its points. Each indicator family is counted once, and the total is capped at 100.</p></div></li>
+                  <li><span class="check-icon" aria-hidden="true">4</span><div><strong>Saved result</strong><p>The scan is stored in SQLite and appears in history and statistics.</p></div></li>
+                </ul>
+              </section>
+
+              <section class="card side-card side-card-warning">
+                <span class="section-kicker">Important limits</span>
+                <h2>What this score is not</h2>
+                <p>A low score does not prove that a site is safe. A high score is not a confirmed phishing verdict. HTTPS only encrypts traffic; it does not prove who owns or runs a site.</p>
+                <p>Phase 1 does not visit the URL, load page content, check reputation feeds, or detect brand impersonation and look-alike domains.</p>
+              </section>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ============================= THREAT INTELLIGENCE ============================= -->
+        <section class="view" id="view-threat-intel" data-view="threat-intel" aria-label="Threat Intelligence" hidden>
+          <div class="hero-card">
+            <div class="hero-copy">
+              <span class="phase-badge">Phase 2 preview · not active</span>
+              <h2>Threat intelligence is not part of Phase 1</h2>
+              <p>This workspace is ready for the next phase, but it does not show live feeds, brand matching, or reputation data yet. Nothing on this page is a detection result. Use the URL Scanner for the preliminary offline checks that exist today.</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary" data-goto="scanner">Run a URL scan</button>
+                <button type="button" class="btn btn-outline" data-goto="history">Open scan history</button>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <svg viewBox="0 0 220 160" fill="none">
+                <circle cx="110" cy="80" r="56" stroke="#27405f" stroke-width="1.5"/>
+                <circle cx="110" cy="80" r="34" stroke="#27405f" stroke-width="1.5" stroke-dasharray="4 6"/>
+                <circle cx="110" cy="80" r="11" stroke="#60a5fa" stroke-width="2"/>
+                <path d="M110 12v24M110 124v24M42 80h24M154 80h24" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="155" cy="44" r="4" fill="#22d3ee"/>
+                <circle cx="66" cy="111" r="3" fill="#60a5fa"/>
+                <path d="M110 80 155 44M110 80l-44 31" stroke="#3b82f6" stroke-width="1" stroke-dasharray="3 5" opacity=".7"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="roadmap-grid">
+            <article class="card roadmap-card">
+              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.3c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V6L12 3Z"/><path d="m9 12 2.2 2.2L15.2 10"/></svg></span><span class="mini-badge">Planned · Phase 2</span></div>
+              <h3>Brand impersonation detection</h3>
+              <p>Compare URL tokens and page signals with a curated list of protected brands and their legitimate domains.</p>
+            </article>
+            <article class="card roadmap-card">
+              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="17" cy="17" r="2.2"/></svg></span><span class="mini-badge">Planned · Phase 2</span></div>
+              <h3>Look-alike domain detection</h3>
+              <p>Check for homoglyphs, typosquatting, combosquatting, and deceptive hyphenation against known domains.</p>
+            </article>
+            <article class="card roadmap-card">
+              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="12" rx="2"/><path d="M8 21h8M12 17v4M8 10l2.2 2.2L13 8.8"/></svg></span><span class="mini-badge">Planned · Phase 2</span></div>
+              <h3>Isolated website inspection</h3>
+              <p>Load a submitted page only inside a separate, sandboxed worker with no access to internal networks or credentials.</p>
+            </article>
+            <article class="card roadmap-card">
+              <div class="roadmap-top"><span class="roadmap-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.3-3.8-8.5S9.5 5.9 12 3.5Z"/></svg></span><span class="mini-badge">Planned · Phase 3</span></div>
+              <h3>Reputation and threat feeds</h3>
+              <p>Add source attribution and confidence from provider feeds, with caching and rate limits.</p>
+            </article>
+          </div>
+
+          <div class="notice-card">
+            <strong>Phase 1 rule:</strong> detections must stay honest. A finding appears only when a real, deterministic check produced it and its points are shown.
+          </div>
+        </section>
+
+        <!-- ============================= SCAN HISTORY ============================= -->
+        <section class="view" id="view-history" data-view="history" aria-label="Scan History" hidden>
+          <div class="card view-toolbar">
+            <div>
+              <span class="section-kicker">Recorded analyses</span>
+              <h2>Scan history</h2>
+              <p id="historySummary" class="card-subtitle">Loading scan history…</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="historyRefresh">Refresh</button>
+          </div>
+
+          <div class="filter-bar" id="historyFilterBar" hidden>
+            <span class="filter-chip">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+              Search: <strong id="historyFilterText"></strong>
+            </span>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearHistoryFilter">Clear filter</button>
+          </div>
+
+          <div class="card table-card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">URL</th>
+                    <th scope="col">Risk</th>
+                    <th scope="col" class="num">Score</th>
+                    <th scope="col" class="num">Findings</th>
+                    <th scope="col"><span class="sr-only">Action</span></th>
+                  </tr>
+                </thead>
+                <tbody id="historyBody">
+                  <tr><td colspan="6" class="empty-cell">Open this view to load scan history.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination">
+              <button type="button" class="btn btn-outline btn-sm" id="historyPrev" disabled>← Previous</button>
+              <span class="pagination-info" id="historyPageInfo">Page 0 of 0</span>
+              <button type="button" class="btn btn-outline btn-sm" id="historyNext" disabled>Next →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================= FINDINGS ============================= -->
+        <section class="view" id="view-findings" data-view="findings" aria-label="Findings" hidden>
+          <div class="stats-grid stats-grid-3" aria-label="Finding summary">
+            <article class="stat-card stat-suspicious">
+              <div class="stat-top">
+                <span class="stat-label">Risk findings</span>
+                <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4.5 21 19H3L12 4.5Z"/><path d="M12 10v4.2M12 16.7v.1"/></svg></span>
+              </div>
+              <strong class="stat-value" id="findingsTotal">0</strong>
+              <span class="stat-note">Findings with points above zero</span>
+            </article>
+            <article class="stat-card stat-total">
+              <div class="stat-top">
+                <span class="stat-label">Indicator types</span>
+                <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6.5h14M5 12h14M5 17.5h9"/></svg></span>
+              </div>
+              <strong class="stat-value" id="findingsTypes">0</strong>
+              <span class="stat-note">Distinct indicator codes seen</span>
+            </article>
+            <article class="stat-card stat-high">
+              <div class="stat-top">
+                <span class="stat-label">High-severity hits</span>
+                <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.3c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V6L12 3Z"/><path d="M12 8.2v4.3M12 15.4v.1"/></svg></span>
+              </div>
+              <strong class="stat-value" id="findingsHigh">0</strong>
+              <span class="stat-note">Findings rated high or critical</span>
+            </article>
+          </div>
+
+          <div class="card table-card">
+            <div class="card-head card-head-padded">
+              <div>
+                <span class="section-kicker">Aggregated indicators</span>
+                <h2>Finding types</h2>
+                <p id="findingsBasis" class="card-subtitle">Open this view to load findings.</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="findingsRefresh">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Indicator</th>
+                    <th scope="col">Description</th>
+                    <th scope="col">Max severity</th>
+                    <th scope="col" class="num">Scans</th>
+                    <th scope="col" class="num">Total points</th>
+                  </tr>
+                </thead>
+                <tbody id="findingsBody">
+                  <tr><td colspan="5" class="empty-cell">Open this view to load findings.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================= SETTINGS ============================= -->
+        <section class="view" id="view-settings" data-view="settings" aria-label="Settings" hidden>
+          <div class="settings-grid">
+            <section class="card side-card">
+              <span class="section-kicker">Workspace</span>
+              <h2>Display preferences</h2>
+              <p class="card-subtitle">These preferences are stored only in this browser. Phase 1 has no user accounts or server-side profiles.</p>
+
+              <div class="setting-row">
+                <div>
+                  <label for="historyPageSize">History page size</label>
+                  <p>How many scan records to show on each history page.</p>
+                </div>
+                <select id="historyPageSize" class="select-input">
+                  <option value="10">10 rows</option>
+                  <option value="25">25 rows</option>
+                  <option value="50">50 rows</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="reduceMotion">Reduce motion</label>
+                  <p>Turn off view transitions and loading animations where possible.</p>
+                </div>
+                <input type="checkbox" id="reduceMotion" class="switch-input">
+              </div>
+
+              <button type="button" class="btn btn-outline btn-sm" id="clearPreferences">Reset preferences</button>
+            </section>
+
+            <section class="card side-card">
+              <span class="section-kicker">Connection</span>
+              <h2>API and system</h2>
+              <dl class="info-list">
+                <div>
+                  <dt>API base URL</dt>
+                  <dd><code id="settingsApiBase">…</code></dd>
+                </div>
+                <div>
+                  <dt>Backend status</dt>
+                  <dd id="settingsHealth">Checking…</dd>
+                </div>
+                <div>
+                  <dt>Service version</dt>
+                  <dd id="settingsVersion">—</dd>
+                </div>
+                <div>
+                  <dt>Analysis mode</dt>
+                  <dd>Offline heuristics · no URL fetch</dd>
+                </div>
+              </dl>
+              <button type="button" class="btn btn-outline btn-sm" id="settingsRetry">Recheck connection</button>
+              <p class="card-footnote">The frontend never receives environment variables or secrets. It only calls the documented API endpoints.</p>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============================= SCANNER CARD TEMPLATE ============================= -->
+  <template id="scannerCardTemplate">
+    <section class="card scanner-card" id="scannerCard" aria-labelledby="scannerTitle">
+      <div class="card-head">
+        <div>
+          <span class="section-kicker">URL analysis</span>
+          <h2 id="scannerTitle">Inspect a suspicious URL</h2>
+          <p class="card-subtitle">Preliminary, offline heuristic analysis. The URL is never visited or downloaded.</p>
+        </div>
+        <span class="mini-badge">Phase 1</span>
+      </div>
+
+      <form id="scanForm" class="scan-form" novalidate autocomplete="off">
+        <label class="sr-only" for="urlInput">URL to scan</label>
+        <div class="url-field" id="urlField">
+          <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>
+          <input id="urlInput" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://example.com/login" maxlength="2048" aria-describedby="urlHint urlError" aria-invalid="false">
+          <button class="btn btn-primary" id="scanButton" type="submit">
+            <span class="btn-label" id="scanButtonLabel">Scan URL</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="field-meta">
+          <p class="hint" id="urlHint">Use http:// or https://. Local and private addresses are blocked. Maximum 2,048 characters.</p>
+          <p class="field-error" id="urlError" role="alert" hidden></p>
+        </div>
+      </form>
+
+      <div class="scan-loading" id="scanLoading" role="status" aria-live="polite" hidden>
+        <span class="loader-ring" aria-hidden="true"></span>
+        <div>
+          <strong>Analyzing URL features…</strong>
+          <span>Running validation, feature extraction, and heuristic scoring.</span>
+        </div>
+      </div>
+
+      <div class="alert alert-danger" id="scanError" role="alert" hidden></div>
+
+      <div class="result-empty" id="scanEmpty">
+        <span class="result-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/><path d="M8 11h6"/></svg>
+        </span>
+        <div>
+          <strong>No result yet</strong>
+          <p>Submit a public URL to see its preliminary risk score, extracted characteristics, and the reason for each point.</p>
+        </div>
+      </div>
+
+      <div class="scan-result" id="scanResult" aria-live="polite" hidden></div>
+    </section>
+  </template>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+  <noscript>
+    <div class="noscript-warning">Phishing Hunter needs JavaScript to run URL scans and show dashboard data.</div>
+  </noscript>
+
+  <script src="js/config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

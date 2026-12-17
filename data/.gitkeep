@@ -1,0 +1,2 @@
+# Keeps the local SQLite data directory in version control.
+# Database files written here are ignored by git.

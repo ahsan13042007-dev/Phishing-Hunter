@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---------------------------------------------------------------------------
+# Phishing Hunter project-specific ignores
+# ---------------------------------------------------------------------------
+frontend/node_modules/
+frontend/coverage/
+artifacts/
+
+# Runtime SQLite files (keep the data directory itself via .gitkeep)
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite3
+
+# Local environment overrides
+.env
+.env.*
+!.env.example
