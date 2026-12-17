@@ -12,8 +12,10 @@ services:
       MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-16384}
       REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-10}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+    # The browser needs localhost access in development. Keep the API off the
+    # host's LAN interfaces; nginx reaches it over the private Compose network.
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
       - phishing_hunter_data:/app/data
     healthcheck:
